@@ -73,7 +73,7 @@ Usage comes from the agent's own session files. All four agents give it when the
 
 3. **npm**
 
-   A thin launcher around the same native binary.
+   Installs a small launcher plus the native binary for your platform. No install scripts run.
 
    ```sh
    npm i -g @nchandar/agent-status
