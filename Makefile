@@ -29,7 +29,7 @@ SYNC := $(shell $(MAKE) --no-print-directory -f /dev/null --output-sync=none >/d
 STAGE := ./scripts/stage.sh
 LOG_DIR := bin/logs
 
-.PHONY: fmt fmt-check vet staticcheck vulncheck lint test test-ci test-fast tidy-check \
+.PHONY: fmt fmt-check vet staticcheck vulncheck lint test test-ci test-fast test-npm tidy-check \
 	build tools tools-release release-check release-snapshot test-install \
 	check check-fast check-stages check-fast-stages help FORCE
 
@@ -112,6 +112,10 @@ test-ci:
 test-fast:
 	$(GO) test ./...
 
+# The npm launcher and package generator tests; they need node and never publish.
+test-npm:
+	node --test scripts/npm
+
 # Fail if go mod tidy would change go.mod or go.sum.
 tidy-check:
 	@git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "tidy-check needs a git worktree to diff go.mod and go.sum"; exit 1; }
@@ -145,8 +149,8 @@ check-fast: tools
 		echo "check-fast: FAILED in $$(($$(date +%s) - start))s"; exit 1; \
 	fi
 
-check-stages: stage-fmt-check stage-lint stage-tidy-check stage-test-ci
-check-fast-stages: stage-fmt-check stage-lint stage-tidy-check stage-test-fast
+check-stages: stage-fmt-check stage-lint stage-tidy-check stage-test-ci stage-test-npm
+check-fast-stages: stage-fmt-check stage-lint stage-tidy-check stage-test-fast stage-test-npm
 
 # One stage under scripts/stage.sh, which times it and can cancel the rest.
 # FORCE: a pattern target is not phony, so this must always run.
@@ -168,6 +172,7 @@ help:
 	@echo "  lint         run go vet and staticcheck"
 	@echo "  test         run tests with -race, cached"
 	@echo "  test-ci      run tests with -race, no cache, shuffled"
+	@echo "  test-npm     run the npm package generator and launcher tests"
 	@echo "  tidy-check   fail if go mod tidy would change go.mod or go.sum"
 	@echo "  build        build ./bin/agent-status"
 	@echo "  tools        install the pinned tools into bin/tools"
