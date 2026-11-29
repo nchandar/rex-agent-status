@@ -11,6 +11,11 @@ var contextWindows = []struct {
 	prefix string
 	tokens int64
 }{
+	// The 5.x family ships a 1M window; the 3 and 4 families stay at 200k.
+	{"claude-fable-5", 1000000},
+	{"claude-opus-5", 1000000},
+	{"claude-sonnet-5", 1000000},
+	{"claude-haiku-5", 1000000},
 	{"claude-opus", 200000},
 	{"claude-sonnet", 200000},
 	{"claude-haiku", 200000},
@@ -31,5 +36,9 @@ func contextPct(used, window int64) int {
 	if window <= 0 {
 		return 0
 	}
-	return int((used*100 + window/2) / window)
+	pct := int((used*100 + window/2) / window)
+	if pct > 100 {
+		return 100
+	}
+	return pct
 }

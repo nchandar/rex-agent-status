@@ -36,13 +36,20 @@ type Info struct {
 	TokensIn  int64
 	TokensOut int64
 	Cache     int64
-	Approx    bool // counters may miss bytes outside the read window
+	Approx    bool // the scan is incomplete or capped, so counters may grow
 }
 
 // Provider maps a foreground pid to the agent session behind it.
 type Provider interface {
 	Name() string
 	Lookup(pid int) (Info, bool)
+}
+
+// NameLookuper is the optional provider capability for finding a session by its
+// human name when the agent process is not under the pane: a multiplexer or a
+// background session. Only an exact, unique match counts.
+type NameLookuper interface {
+	LookupName(name string) (Info, bool)
 }
 
 var (
@@ -92,6 +99,36 @@ func Lookup(pid int) (Info, bool) {
 		if ok {
 			return info, true
 		}
+	}
+	return Info{}, false
+}
+
+// LookupName asks the adapter for harnessID for its session named name. It is
+// the pane-title fallback for an agent that the pid walk cannot reach, so a
+// provider without a name index is never scanned.
+func LookupName(harnessID, name string) (Info, bool) {
+	name = model.Sanitize(name)
+	if harnessID == "" || name == "" {
+		return Info{}, false
+	}
+	id := NormalizeApp(harnessID)
+	mu.RLock()
+	ps := append([]Provider(nil), providers...)
+	mu.RUnlock()
+
+	for _, p := range ps {
+		if p.Name() != id {
+			continue
+		}
+		nl, ok := p.(NameLookuper)
+		if !ok {
+			return Info{}, false
+		}
+		start := time.Now()
+		before := obs.Counters.HarnessBytes.Load()
+		info, ok := nl.LookupName(name)
+		obs.HarnessNameLookup(p.Name(), ok, info.Approx, time.Since(start), obs.Counters.HarnessBytes.Load()-before)
+		return info, ok
 	}
 	return Info{}, false
 }

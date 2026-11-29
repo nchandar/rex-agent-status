@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,7 +11,9 @@ import (
 	"testing"
 
 	"github.com/nchandar/rex-agent-status/internal/fakerex"
+	"github.com/nchandar/rex-agent-status/internal/harness"
 	"github.com/nchandar/rex-agent-status/internal/obs"
+	"github.com/nchandar/rex-agent-status/internal/rex"
 )
 
 // TestRedactCoversEveryStringField seeds every string in the report with a
@@ -247,6 +250,68 @@ func TestDoctorShowsMode(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "mode dev") {
 		t.Fatalf("dev mode missing from the report:\n%s", stdout.String())
+	}
+}
+
+// sampleResponses answers the rex calls sampleLookup makes for one pane whose
+// foreground pid owns no session file.
+func sampleResponses(t *testing.T, fake *fakerex.Fake, app string) string {
+	t.Helper()
+	const (
+		session = "session:abc123"
+		block   = "block:def456"
+		title   = "Herder plugin research and plan for Rex"
+	)
+	fake.Respond([]string{"block", "ls", "-s", session, "--json"},
+		`{"blocks":[{"block_id":"`+block+`"}]}`)
+	fake.Respond([]string{"block", "call", "-s", session, "--block", block, "process", "--timeout", "3s"},
+		`{"foreground":{"pid":29283,"name":"herdr","cwd":"/work"}}`)
+	if app != "" {
+		fake.Respond([]string{"block", "call", "-s", session, "--block", block, "program_status", "--timeout", "3s"},
+			`{"records":[{"id":"","app":"`+app+`"}]}`)
+		fake.Respond([]string{"block", "call", "-s", session, "--block", block, "title", "--timeout", "3s"},
+			`{"title":"`+title+`"}`)
+	}
+	return title
+}
+
+func TestDoctorSampleLookupFallsBackToThePaneTitle(t *testing.T) {
+	_, fake := doctorFixture(t)
+	title := sampleResponses(t, fake, "claude-code")
+	var gotHarness, gotName string
+	deps := doctorDeps{
+		Runner: &rex.Exec{},
+		Lookup: func(int) (harness.Info, bool) { return harness.Info{}, false },
+		LookupName: func(id, name string) (harness.Info, bool) {
+			gotHarness, gotName = id, name
+			return harness.Info{Model: "sonnet", Approx: true}, true
+		},
+		Getenv: os.Getenv,
+	}
+
+	if got := sampleLookup(context.Background(), deps); got != "hit: approximate counters" {
+		t.Fatalf("sample = %q, want the approximate name hit", got)
+	}
+	if gotHarness != "claude" || gotName != title {
+		t.Fatalf("name lookup = (%q, %q)", gotHarness, gotName)
+	}
+}
+
+func TestDoctorSampleLookupSkipsTheNamePathForOtherHarnesses(t *testing.T) {
+	_, fake := doctorFixture(t)
+	sampleResponses(t, fake, "codex")
+	deps := doctorDeps{
+		Runner: &rex.Exec{},
+		Lookup: func(int) (harness.Info, bool) { return harness.Info{}, false },
+		LookupName: func(string, string) (harness.Info, bool) {
+			t.Fatal("the name path ran for a codex pane")
+			return harness.Info{}, false
+		},
+		Getenv: os.Getenv,
+	}
+
+	if got := sampleLookup(context.Background(), deps); got != "miss: no adapter matched pid 29283" {
+		t.Fatalf("sample = %q, want the pid miss", got)
 	}
 }
 

@@ -60,6 +60,28 @@ func TestLevelFiltering(t *testing.T) {
 	}
 }
 
+// TestHarnessNameLookupLogsOnlyTheOutcome proves the debug event carries the
+// provider and result, never the session name it matched on.
+func TestHarnessNameLookupLogsOnlyTheOutcome(t *testing.T) {
+	buf := capture(t, LevelDebug)
+	lookups, hits := Counters.Lookups.Load(), Counters.LookupHits.Load()
+
+	HarnessNameLookup("claude", true, true, 2*time.Millisecond, 128)
+
+	out := buf.String()
+	for _, want := range []string{"harness.name_lookup", "provider=claude", "hit=true", "approx=true"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("log missing %q: %q", want, out)
+		}
+	}
+	if got := Counters.Lookups.Load(); got != lookups+1 {
+		t.Fatalf("Lookups = %d, want %d", got, lookups+1)
+	}
+	if got := Counters.LookupHits.Load(); got != hits+1 {
+		t.Fatalf("LookupHits = %d, want %d", got, hits+1)
+	}
+}
+
 // TestSanitizesHostileText proves every string goes through model.Sanitize and
 // stays on one line, so a hostile tab name cannot forge a log record or paint
 // the terminal.

@@ -65,6 +65,7 @@ func runLive(args []string, dev bool, _ io.Writer, stderr io.Writer) error {
 		Source:       rex.New(runner, rex.Config{}),
 		Runner:       runner,
 		Lookup:       harness.Lookup,
+		LookupName:   harness.LookupName,
 		Session:      session,
 		SessionLabel: label,
 		Scope:        scope,

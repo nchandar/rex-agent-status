@@ -76,7 +76,7 @@ type Agent struct {
 	Age       time.Duration
 	Turns     int  // NA if unknown
 	CtxPct    int  // NA if unknown
-	Approx    bool // usage counters may miss bytes outside the read window
+	Approx    bool // the usage scan is incomplete or capped
 	TokensIn  int64
 	TokensOut int64
 	Cache     int64

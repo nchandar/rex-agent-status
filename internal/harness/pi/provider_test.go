@@ -211,7 +211,6 @@ func TestLookupReadsSessionUsage(t *testing.T) {
 		TokensIn:  150,
 		TokensOut: 30,
 		Cache:     35,
-		Approx:    true,
 	}
 	if info != want {
 		t.Fatalf("info = %+v, want %+v", info, want)
@@ -376,7 +375,7 @@ func TestLookupSkipsOversizedLines(t *testing.T) {
 	}
 
 	appendFile(t, path,
-		`{"type":"message","id":"big","parentId":null,"timestamp":"`+localTime(10, 0, 3)+`","message":{"role":"toolResult","content":"`+strings.Repeat("x", 1<<20)+`"}}`+"\n"+
+		`{"type":"message","id":"big","parentId":null,"timestamp":"`+localTime(10, 0, 3)+`","message":{"role":"toolResult","content":"`+strings.Repeat("x", 8<<20+2)+`"}}`+"\n"+
 			userLine(localTime(10, 0, 4))+"\n"+
 			assistantLine(localTime(10, 0, 5), "m1", "high", 5, 2, 0, 0, 0)+"\n")
 
@@ -411,7 +410,7 @@ func TestLookupSkipsMalformedLines(t *testing.T) {
 	if !ok {
 		t.Fatal("Lookup failed")
 	}
-	if info.TokensIn != 5 || info.Model != "m1" || !info.Approx {
+	if info.TokensIn != 5 || info.Model != "m1" || info.Approx {
 		t.Fatalf("info = %+v", info)
 	}
 	if got := p.BadLines(); got != 2 {
@@ -466,15 +465,16 @@ func TestSecondLookupReadsOnlyNewBytes(t *testing.T) {
 	if !ok {
 		t.Fatal("second Lookup failed")
 	}
-	if info.TokensIn != 150 {
-		t.Fatalf("second Lookup reread old bytes: %+v", info)
+	// The in-place edit changed the head, so the file is rescanned once.
+	if info.TokensIn != 1000049 {
+		t.Fatalf("second Lookup did not rescan the rewritten file: %+v", info)
 	}
 	if info.Turns != 3 {
 		t.Fatalf("Turns = %d, want 3", info.Turns)
 	}
 }
 
-func TestFirstLookupReadsOnlyTailWindow(t *testing.T) {
+func TestFirstLookupCountsTheWholeFile(t *testing.T) {
 	home := t.TempDir()
 	installStore(t, home)
 	path := filepath.Join(home, ".pi", "agent", "sessions", "--work-proj--", "2026-01-01T10-00-00-000Z_01abc.jsonl")
@@ -512,13 +512,56 @@ func TestFirstLookupReadsOnlyTailWindow(t *testing.T) {
 		Effort:    "high",
 		Turns:     1,
 		CtxPct:    1,
-		TokensIn:  5,
-		TokensOut: 2,
+		TokensIn:  1000004,
+		TokensOut: 3,
 		Cache:     1,
-		Approx:    true,
+		Approx:    false,
 	}
 	if info != want {
 		t.Fatalf("info = %+v, want %+v", info, want)
+	}
+}
+
+func TestContextSkipsAZeroUsageLastTurn(t *testing.T) {
+	home := t.TempDir()
+	installStore(t, home)
+	writeSession(t, home, "--work-proj--/2026-01-01T10-00-00-000Z_01abc.jsonl",
+		sessionLine(localTime(9, 59, 59), "/work/proj"),
+		modelLine(localTime(10, 0, 0), "deepseek-v4.1-flash"),
+		userLine(localTime(10, 0, 1)),
+		assistantLine(localTime(10, 0, 2), "deepseek-v4.1-flash", "high", 1280, 475, 38656, 0, 207),
+		userLine(localTime(10, 0, 3)),
+		// An aborted turn writes a zero usage record after a real one.
+		assistantLine(localTime(10, 0, 4), "deepseek-v4.1-flash", "high", 0, 0, 0, 0, 0))
+	r := runner{cwd: "/work/proj", args: "pi", lstart: localStart(10, 0, 1)}
+
+	info, ok := pi.NewWithRunner(home, r.run).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.CtxPct != 4 {
+		t.Fatalf("CtxPct = %d, want 4 from 40411 of the model's 1M window", info.CtxPct)
+	}
+	if info.TokensIn != 1280 || info.TokensOut != 475 || info.Cache != 38656 {
+		t.Fatalf("counters = %+v", info)
+	}
+}
+
+func TestAllZeroUsageKeepsZeroContext(t *testing.T) {
+	home := t.TempDir()
+	installStore(t, home)
+	writeSession(t, home, "--work-proj--/2026-01-01T10-00-00-000Z_01abc.jsonl",
+		sessionLine(localTime(9, 59, 59), "/work/proj"),
+		modelLine(localTime(10, 0, 0), "deepseek-v4.1-flash"),
+		assistantLine(localTime(10, 0, 2), "deepseek-v4.1-flash", "high", 0, 0, 0, 0, 0))
+	r := runner{cwd: "/work/proj", args: "pi", lstart: localStart(10, 0, 1)}
+
+	info, ok := pi.NewWithRunner(home, r.run).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.CtxPct != 0 || info.TokensIn != 0 || info.Model != "deepseek-v4.1-flash" {
+		t.Fatalf("info = %+v, want a real zero turn", info)
 	}
 }
 

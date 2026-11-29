@@ -101,6 +101,61 @@ func TestRegisterNilIsIgnored(t *testing.T) {
 	}
 }
 
+// nameProvider is a provider that can only answer by session name.
+type nameProvider struct {
+	name  string
+	info  harness.Info
+	got   string
+	calls int
+}
+
+func (p *nameProvider) Name() string { return p.name }
+
+func (p *nameProvider) Lookup(int) (harness.Info, bool) { return harness.Info{}, false }
+
+func (p *nameProvider) LookupName(name string) (harness.Info, bool) {
+	p.calls++
+	p.got = name
+	return p.info, name != ""
+}
+
+func TestLookupNameUsesOnlyTheMatchingNameProvider(t *testing.T) {
+	named := &nameProvider{name: "fake-named", info: harness.Info{Model: "named", Turns: 2, Approx: true}}
+	harness.Register(named)
+
+	got, ok := harness.LookupName("fake-named", "  target\n text ")
+	if !ok {
+		t.Fatal("LookupName missed a provider that implements NameLookuper")
+	}
+	if got != named.info {
+		t.Fatalf("info = %+v, want %+v", got, named.info)
+	}
+	if named.got != "target text" {
+		t.Fatalf("provider saw %q, want the sanitized name", named.got)
+	}
+
+	named.calls = 0
+	for _, c := range []struct{ harness, name string }{
+		{"other-harness", "target"},
+		{"fake-named", ""},
+		{"fake-named", "   "},
+	} {
+		if _, ok := harness.LookupName(c.harness, c.name); ok {
+			t.Fatalf("LookupName(%q, %q) matched", c.harness, c.name)
+		}
+	}
+	if named.calls != 0 {
+		t.Fatalf("LookupName called a provider %d times for a skipped request", named.calls)
+	}
+}
+
+func TestLookupNameSkipsAProviderWithoutTheCapability(t *testing.T) {
+	harness.Register(fake{name: "fake-nocap", pid: 106, info: harness.Info{Model: "x"}})
+	if _, ok := harness.LookupName("fake-nocap", "target"); ok {
+		t.Fatal("a provider without NameLookuper answered a name lookup")
+	}
+}
+
 func TestNormalizeApp(t *testing.T) {
 	cases := []struct {
 		in, want string

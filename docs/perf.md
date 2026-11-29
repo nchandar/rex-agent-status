@@ -149,17 +149,19 @@ again.
 
 | Provider and fixture | Cold lookup | Warm lookup | Spawns cold / warm | Notes |
 |---|---|---|---|---|
-| Claude, 50 MB transcript | 0.56 ms, 463 KB alloc | 24-28 us, 70 KB alloc | 0 / 0 | first read is capped to the last 256 KB, so cost is flat in file size |
+| Claude, 50 MB transcript | 107 ms, 75 MB alloc | 14 us, 1.7 KB alloc | 0 / 0 | first read streams the whole file once, in 200 ms slices; a refresh reads only new bytes |
 | Pi, 500-file session dir | 1.03 ms, 1.7 MB alloc | 17 us | 3 / 0 | cold walks and stats all 500 files, reads 20 heads |
-| Codex, 2000 rollouts plus a 50 MB rollout, open via lsof | 0.54 ms | 13.6 us | 4 / 0 | tail window 256 KB |
-| Codex, same, join by cwd | 0.53 ms | 13.2 us | 4 / 0 | start-day directory hit first |
+| Codex, 2000 rollouts plus a 50 MB rollout, open via lsof | 97 ms | 1.9 us | 4 / 0 | first read streams the 50 MB rollout once; an unchanged refresh is one stat |
+| Codex, same, join by cwd | 96 ms | 2.0 us | 4 / 0 | start-day directory hit first |
 | OpenCode, 300 sessions, 60000 messages | 20.6 ms | 21.4 ms | 4 / 1 | one `sqlite3` spawn on every lookup |
 
 Cache behaviour: process joins hit on every warm lookup (0 ps/lsof spawns warm)
-for the positive TTL; JSONL offsets make an unchanged file cost one open, stat
-and seek. OpenCode has no result cache, so each poll costs a spawn. Warm
-lookups of the JSONL adapters allocate a 64 KB buffer even when nothing
-changed (70 KB/op vs 24 us).
+for the positive TTL; a JSONL refresh checks one stat and returns the saved
+counters when the size and mtime have not moved, so an unchanged file opens
+nothing and allocates 1.7 KB. The first scan of a large file is split into
+200 ms slices and resumes from its saved offset; a file over 512 MiB freezes at
+the cap and keeps the `~` marker. OpenCode has no result cache, so each poll
+costs a spawn.
 
 Spawns per refresh: Rex side, 2 rex calls per changed block (program status and
 process), plus `git rev-parse` once per cwd per 30 s. Usage side, 0 for
