@@ -18,7 +18,13 @@ func (stackLayout) Draw(agents []model.Agent, o Options) Frame {
 
 func stackBody(c *frameCtx) []Line {
 	cls := ClassOf(c.o.Width)
-	if cls == XS || cls == S || cls == M {
+	narrow := cls == XS || cls == S
+	// A medium pane only takes the wide path when the extras fit; otherwise the
+	// selected card keeps expanding inline.
+	if !narrow && cls == M && !mediumFitsExtras(c) {
+		narrow = true
+	}
+	if narrow {
 		w := c.w - 2
 		if w < 8 {
 			w = c.w
@@ -37,6 +43,14 @@ func stackBody(c *frameCtx) []Line {
 	lines, off := listColumn(cw, c.h, c.list, c.sel, c.o.Scroll, false, stackExtras(c, cw, gaps), c.o)
 	c.o.Scroll = off
 	return shiftLines(lines, margin, c.w, c.d)
+}
+
+// mediumFitsExtras reports whether a medium pane has room under its list for
+// the detail, activity and summary cards.
+func mediumFitsExtras(c *frameCtx) bool {
+	cw := min(c.w-2, 110)
+	gaps := listFitsWithSelectedGap(cw, c.list, false, c.sel, c.h, c.h)
+	return stackExtras(c, cw, gaps) != nil
 }
 
 // cardRowCount is the drawn height of one card at width w. It must mirror
