@@ -16,11 +16,14 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
 export const PLATFORMS = Object.freeze([
-  { key: 'darwin-arm64', os: 'darwin', arch: 'arm64' },
-  { key: 'darwin-x64', os: 'darwin', arch: 'x64' },
-  { key: 'linux-x64', os: 'linux', arch: 'x64' },
-  { key: 'linux-arm64', os: 'linux', arch: 'arm64' },
+  { key: 'darwin-arm64', os: 'darwin', arch: 'arm64', goArch: 'arm64' },
+  { key: 'darwin-x64', os: 'darwin', arch: 'x64', goArch: 'amd64' },
+  { key: 'linux-x64', os: 'linux', arch: 'x64', goArch: 'amd64' },
+  { key: 'linux-arm64', os: 'linux', arch: 'arm64', goArch: 'arm64' },
 ]);
+
+// GoReleaser names archives by GOARCH (amd64), while npm's cpu field says x64.
+const archiveFile = (version, p) => `agent-status_${version}_${p.os}_${p.goArch}.tar.gz`;
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TEMPLATES = join(REPO_ROOT, 'npm');
@@ -106,7 +109,7 @@ export function readArchiveBinary(file) {
 }
 
 function platformBinary({ version, platform, archivesDir, binariesDir, checksums }) {
-  const archiveName = `agent-status_${version}_${platform.os}_${platform.arch}.tar.gz`;
+  const archiveName = archiveFile(version, platform);
   if (archivesDir !== undefined) {
     const archive = join(archivesDir, archiveName);
     if (!existsSync(archive)) {
@@ -136,7 +139,7 @@ function rawBinaryPath({ platform, binariesDir }) {
 function preflight({ version, archivesDir, binariesDir, checksums }) {
   for (const platform of PLATFORMS) {
     if (archivesDir !== undefined) {
-      const archive = join(archivesDir, `agent-status_${version}_${platform.os}_${platform.arch}.tar.gz`);
+      const archive = join(archivesDir, archiveFile(version, platform));
       if (!existsSync(archive)) {
         fail(`missing release archive ${basename(archive)} in ${archivesDir}`);
       }
