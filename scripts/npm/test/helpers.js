@@ -6,10 +6,10 @@ const { join } = require('node:path');
 const { gzipSync } = require('node:zlib');
 
 const PLATFORMS = [
-  { key: 'darwin-arm64', os: 'darwin', arch: 'arm64' },
-  { key: 'darwin-x64', os: 'darwin', arch: 'x64' },
-  { key: 'linux-x64', os: 'linux', arch: 'x64' },
-  { key: 'linux-arm64', os: 'linux', arch: 'arm64' },
+  { key: 'darwin-arm64', os: 'darwin', arch: 'arm64', goArch: 'arm64' },
+  { key: 'darwin-x64', os: 'darwin', arch: 'x64', goArch: 'amd64' },
+  { key: 'linux-x64', os: 'linux', arch: 'x64', goArch: 'amd64' },
+  { key: 'linux-arm64', os: 'linux', arch: 'arm64', goArch: 'arm64' },
 ];
 
 function tarHeader(name, size, mode) {
@@ -56,7 +56,7 @@ function writeArchiveSet(dir, version, options = {}) {
   const binary = options.binary || Buffer.from('#!/bin/sh\necho fake agent-status\n');
   const lines = [];
   for (const platform of platforms) {
-    const name = `agent-status_${version}_${platform.os}_${platform.arch}.tar.gz`;
+    const name = `agent-status_${version}_${platform.os}_${platform.goArch}.tar.gz`;
     const archive = makeTarGz([
       { name: 'agent-status', data: binary, mode: 0o755 },
       { name: 'LICENSE', data: 'MIT License\n' },

@@ -63,7 +63,8 @@ pass "go-build" "ok, version stamped: $STAMPED"
 # 2. Release archives shaped like GoReleaser output for all four platforms.
 # Non-host packages reuse the host bytes: only the host binary is ever run.
 mkdir -p "$WORK/release"
-for platform in darwin_arm64 darwin_x64 linux_x64 linux_arm64; do
+# GoReleaser names the Intel archives with Go's GOARCH, amd64, not npm's x64.
+for platform in darwin_arm64 darwin_amd64 linux_amd64 linux_arm64; do
   os="${platform%_*}"
   arch="${platform#*_}"
   tar -czf "$WORK/release/agent-status_${VERSION}_${os}_${arch}.tar.gz" -C "$WORK/release-stage" agent-status LICENSE
