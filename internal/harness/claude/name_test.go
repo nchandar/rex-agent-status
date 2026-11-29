@@ -1,6 +1,7 @@
 package claude_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,12 +19,15 @@ const deadPID = 1 << 30
 // namedSession writes one session file and the transcript it points at.
 func namedSession(t *testing.T, home, file string, pid int, id, name, procStart string) {
 	t.Helper()
-	body := fmt.Sprintf(`{"pid":%d,"sessionId":%q,"cwd":"/work/proj","name":%q`, pid, id, name)
+	sf := map[string]any{"pid": pid, "sessionId": id, "cwd": "/work/proj", "name": name}
 	if procStart != "" {
-		body += fmt.Sprintf(`,"procStart":%q`, procStart)
+		sf["procStart"] = procStart
 	}
-	body += "}"
-	writeFile(t, home, "sessions/"+file+".json", []byte(body))
+	body, err := json.Marshal(sf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, home, "sessions/"+file+".json", body)
 	writeFile(t, home, "projects/-work-proj/"+id+".jsonl", []byte(
 		`{"type":"assistant","message":{"id":"m1","model":"name-model","usage":{"input_tokens":12,"output_tokens":3,"cache_read_input_tokens":40}}}`+"\n"))
 }
@@ -164,6 +168,48 @@ func TestLookupNameRequiresAPlausibleProcStart(t *testing.T) {
 			t.Fatal("a session file from another process with this pid matched")
 		}
 	})
+}
+
+func TestLookupNameIgnoresAnOversizedSessionFile(t *testing.T) {
+	home := t.TempDir()
+	// A one megabyte name must cost the size cap, not a parse.
+	writeFile(t, home, "sessions/huge.json", []byte(fmt.Sprintf(
+		`{"pid":%d,"sessionId":"id-huge","cwd":"/work/proj","name":"%s"}`,
+		os.Getpid(), strings.Repeat("x", 1<<20))))
+	namedSession(t, home, "live", os.Getpid(), "id-live", "bounded title", "")
+
+	if _, ok := claude.New(home).LookupName("bounded title"); !ok {
+		t.Fatal("an oversized session file hid the live session")
+	}
+	if _, ok := claude.New(home).LookupName(strings.Repeat("x", 1<<20)); ok {
+		t.Fatal("an oversized session file was parsed")
+	}
+}
+
+func TestLookupNameIgnoresASymlinkedSessionFile(t *testing.T) {
+	home := t.TempDir()
+	namedSession(t, home, "live", os.Getpid(), "id-live", "real title", "")
+	outside := filepath.Join(home, "outside.json")
+	if err := os.WriteFile(outside, []byte(fmt.Sprintf(
+		`{"pid":%d,"sessionId":"id-outside","cwd":"/work/proj","name":"outside title"}`, os.Getpid())), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(home, ".claude", "sessions", "link.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := claude.New(home).LookupName("outside title"); ok {
+		t.Fatal("a symlinked session file was followed outside the sessions dir")
+	}
+}
+
+func TestLookupNameSanitizesTheSessionName(t *testing.T) {
+	home := t.TempDir()
+	namedSession(t, home, "live", os.Getpid(), "id-live", "fix\x1b[31m login", "")
+
+	if _, ok := claude.New(home).LookupName("fix login"); !ok {
+		t.Fatal("escapes in a session name stopped a legitimate match")
+	}
 }
 
 func TestLookupNameRejectsAnUnsafeSessionID(t *testing.T) {
