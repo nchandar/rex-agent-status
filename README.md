@@ -76,7 +76,7 @@ Works with Claude Code, Codex, OpenCode, Pi, and any agent that reports status t
 
 Go developers can also run `go install github.com/nchandar/rex-agent-status/cmd/agent-status@latest`.
 
-Open the pane with `agent-status open --pane`. Bind a key to its absolute path with [docs/rex-lua.md](docs/rex-lua.md).
+Open the pane with `agent-status open --pane`. Bind a key with [docs/rex-lua.md](docs/rex-lua.md) using the binary's absolute path.
 
 ## Usage
 
