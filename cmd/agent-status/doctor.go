@@ -83,13 +83,14 @@ type gadgetItem struct {
 
 // doctorDeps are injectable so tests never read a real agent directory.
 type doctorDeps struct {
-	Runner  rex.Runner
-	Lookup  func(pid int) (harness.Info, bool)
-	Getenv  func(string) string
-	Home    string
-	Config  string
-	LogPath string
-	RexPath string
+	Runner     rex.Runner
+	Lookup     func(pid int) (harness.Info, bool)
+	LookupName func(harnessID, name string) (harness.Info, bool)
+	Getenv     func(string) string
+	Home       string
+	Config     string
+	LogPath    string
+	RexPath    string
 }
 
 // rexFallbacks are the app bundle helpers, used when rex is not on PATH (the
@@ -132,13 +133,14 @@ func runDoctor(args []string, dev bool, stdout, stderr io.Writer) error {
 		runner.Bin = rexPath
 	}
 	d := collectDoctor(doctorDeps{
-		Runner:  runner,
-		Lookup:  harness.Lookup,
-		Getenv:  os.Getenv,
-		Home:    home,
-		Config:  filepath.Join(theme.ConfigDir(), "config.toml"),
-		LogPath: obs.Path(),
-		RexPath: rexPath,
+		Runner:     runner,
+		Lookup:     harness.Lookup,
+		LookupName: harness.LookupName,
+		Getenv:     os.Getenv,
+		Home:       home,
+		Config:     filepath.Join(theme.ConfigDir(), "config.toml"),
+		LogPath:    obs.Path(),
+		RexPath:    rexPath,
 	})
 	d.Mode = "production"
 	if dev {
@@ -331,12 +333,71 @@ func sampleLookup(ctx context.Context, deps doctorDeps) string {
 	}
 	info, ok := deps.Lookup(proc.Foreground.PID)
 	if !ok {
+		info, ok = sampleNameLookup(ctx, deps, sess, block)
+	}
+	if !ok {
 		return "miss: no adapter matched pid " + strconv.Itoa(proc.Foreground.PID)
 	}
 	if info.Approx {
 		return "hit: approximate counters"
 	}
 	return "hit"
+}
+
+// sampleNameLookup proves the pane-title fallback when the foreground pid owns
+// no session file, as with a multiplexer or a background session. It asks rex
+// for the harness and the pane title, then the same name lookup the pane uses.
+func sampleNameLookup(ctx context.Context, deps doctorDeps, sess, block string) (harness.Info, bool) {
+	if deps.LookupName == nil {
+		return harness.Info{}, false
+	}
+	out, err := deps.Runner.Output(ctx, "block", "call", "-s", sess, "--block", block, "program_status", "--timeout", "3s")
+	if err != nil {
+		return harness.Info{}, false
+	}
+	var ps struct {
+		Records []struct {
+			ID           string `json:"id"`
+			App          string `json:"app"`
+			EffectiveApp string `json:"effective_app"`
+		} `json:"records"`
+	}
+	if json.Unmarshal(out, &ps) != nil || len(ps.Records) == 0 {
+		return harness.Info{}, false
+	}
+	// Prefer the block-level record, as the pane does.
+	app := ps.Records[0].EffectiveApp
+	if app == "" {
+		app = ps.Records[0].App
+	}
+	for _, r := range ps.Records {
+		if r.ID == "" {
+			app = r.EffectiveApp
+			if app == "" {
+				app = r.App
+			}
+			break
+		}
+	}
+	if harness.NormalizeApp(app) != "claude" {
+		return harness.Info{}, false
+	}
+
+	out, err = deps.Runner.Output(ctx, "block", "call", "-s", sess, "--block", block, "title", "--timeout", "3s")
+	if err != nil {
+		return harness.Info{}, false
+	}
+	var bt struct {
+		Title string `json:"title"`
+	}
+	if json.Unmarshal(out, &bt) != nil {
+		return harness.Info{}, false
+	}
+	title := model.Sanitize(bt.Title)
+	if title == "" {
+		return harness.Info{}, false
+	}
+	return deps.LookupName("claude", title)
 }
 
 // redact removes the user's home, name and host from every string a report

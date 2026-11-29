@@ -21,10 +21,12 @@ import (
 
 // Config is everything the live pane needs. Zero durations take defaults.
 type Config struct {
-	Source  rex.Source
-	Runner  rex.Runner
-	Lookup  func(pid int) (harness.Info, bool)
-	Session string
+	Source rex.Source
+	Runner rex.Runner
+	Lookup func(pid int) (harness.Info, bool)
+	// LookupName finds a session by its pane title when the pid walk misses.
+	LookupName func(harnessID, name string) (harness.Info, bool)
+	Session    string
 	// SessionLabel is the session's human name; empty falls back to Session.
 	SessionLabel string
 	// Home abbreviates a drawn cwd; empty reads the user's home directory.
@@ -518,12 +520,12 @@ func (m *Model) applyBlock(r blockResult) tea.Cmd {
 			delete(m.cache, cacheKey{id: old.ID, pid: old.PID})
 		}
 		if old.PID != a.PID || old.State != a.State {
-			return m.enrichCmd(cacheKey{id: a.ID, pid: a.PID})
+			return m.enrichCmd(a)
 		}
 		return nil
 	}
 	m.base = append(m.base, a)
-	return m.enrichCmd(cacheKey{id: a.ID, pid: a.PID})
+	return m.enrichCmd(a)
 }
 
 func (m *Model) receiveSnapshot(s snapshotMsg) tea.Cmd {
@@ -591,7 +593,7 @@ func (m *Model) ingest(agents []model.Agent) []tea.Cmd {
 			}
 		}
 		// Keep the last usage on screen until the refresh lands; no flicker.
-		cmds = append(cmds, m.enrichCmd(key))
+		cmds = append(cmds, m.enrichCmd(*a))
 	}
 	present := make(map[string]bool, len(m.base))
 	for _, a := range m.base {
@@ -646,20 +648,31 @@ func (m *Model) hasKey(key cacheKey) bool {
 	return false
 }
 
-// enrichCmd reads usage off the UI goroutine, once per key at a time.
-func (m *Model) enrichCmd(key cacheKey) tea.Cmd {
+// enrichCmd reads usage off the UI goroutine, once per key at a time. A pid
+// miss falls back to the pane title, which is how an agent under a multiplexer
+// or in a background session is found.
+func (m *Model) enrichCmd(a model.Agent) tea.Cmd {
+	key := cacheKey{id: a.ID, pid: a.PID}
 	if m.cfg.Lookup == nil || m.inflight[key] {
 		return nil
 	}
+	// Only Claude indexes sessions by name; another agent must not scan it.
+	byName := m.cfg.LookupName
+	if byName == nil || a.Title == "" || harness.NormalizeApp(a.Harness) != "claude" {
+		byName = nil
+	}
 	m.inflight[key] = true
-	lookup, pid := m.cfg.Lookup, key.pid
+	lookup := m.cfg.Lookup
 	return func() (msg tea.Msg) {
 		defer func() {
 			if r := recover(); r != nil {
 				obs.Recovered("app.lookup", r)
 			}
 		}()
-		info, ok := lookup(pid)
+		info, ok := lookup(key.pid)
+		if !ok && byName != nil {
+			info, ok = byName("claude", a.Title)
+		}
 		return enrichMsg{Key: key, Info: info, OK: ok}
 	}
 }
@@ -670,7 +683,7 @@ func (m *Model) refreshWorking() tea.Cmd {
 		if a.State != model.Working || a.PID <= 0 {
 			continue
 		}
-		cmds = append(cmds, m.enrichCmd(cacheKey{id: a.ID, pid: a.PID}))
+		cmds = append(cmds, m.enrichCmd(a))
 	}
 	cmds = append(cmds, m.scheduleWorkingTick())
 	return tea.Batch(cmds...)
