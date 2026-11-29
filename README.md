@@ -45,7 +45,7 @@ One card per agent, sorted urgent first: blocked, error, done, working, idle.
 
 The dot and the state word are red for blocked and error, green for done, blue for working, grey for idle. The context bar is green under 60%, yellow under 85%, red at 85% and up. The harness chip is Claude orange, Codex green, OpenCode blue, Pi purple. The selected card has a heavy border. A title that is empty or only repeats the folder name is dropped. A `-` means the source had no value.
 
-A `~` before the context percentage means the transcript scan is still running or has hit its size cap, so the numbers can still grow.
+A `~` after the context percentage means the transcript scan is still running or has hit its size cap, so the numbers can still grow.
 
 A double click jumps to that agent's tab. The wheel scrolls without jumping. A tap on a phone selects and expands a card; jumping from a phone is not supported yet.
 
