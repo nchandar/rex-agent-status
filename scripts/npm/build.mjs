@@ -27,6 +27,8 @@ const archiveFile = (version, p) => `agent-status_${version}_${p.os}_${p.goArch}
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TEMPLATES = join(REPO_ROOT, 'npm');
+const RAW_BASE = 'https://raw.githubusercontent.com/nchandar/rex-agent-status/main/';
+const BLOB_BASE = 'https://github.com/nchandar/rex-agent-status/blob/main/';
 const VERSION_RE =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
@@ -162,6 +164,45 @@ function writeJSON(file, value) {
   writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
+function isRelative(target) {
+  return !/^[a-z][a-z0-9+.-]*:/i.test(target) && !target.startsWith('//') && !target.startsWith('#');
+}
+
+// GitHub renders relative links and images in a README, npm does not, so the
+// published copy points at raw files and blob pages on main instead.
+export function rewriteReadme(markdown) {
+  let fence = null;
+  return markdown
+    .split('\n')
+    .map((line) => {
+      const delimiter = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+      if (fence !== null) {
+        if (delimiter !== null && delimiter[1][0] === fence[0] && delimiter[1].length >= fence.length) {
+          fence = null;
+        }
+        return line;
+      }
+      if (delimiter !== null) {
+        fence = delimiter[1];
+        return line;
+      }
+      const withImages = line.replace(/<img\b[^>]*>/gi, (tag) =>
+        tag.replace(/(\bsrc\s*=\s*)(?:"([^"]*)"|'([^']*)')/i, (attr, prefix, double, single) => {
+          const target = double === undefined ? single : double;
+          return isRelative(target) ? `${prefix}"${RAW_BASE}${target.replace(/^\.?\//, '')}"` : attr;
+        }),
+      );
+      return withImages.replace(/(!?)\[([^\]]*)\]\(([^)\s]+)(\s+"[^"]*")?\)/g, (match, mark, text, target, title) => {
+        if (!isRelative(target)) {
+          return match;
+        }
+        const base = mark === '!' ? RAW_BASE : BLOB_BASE;
+        return `${mark}[${text}](${base}${target.replace(/^\.?\//, '')}${title || ''})`;
+      });
+    })
+    .join('\n');
+}
+
 export function buildPackages({ version, archivesDir, binariesDir, outDir, repoRoot = REPO_ROOT }) {
   assertVersion(version);
   if ((archivesDir === undefined) === (binariesDir === undefined)) {
@@ -176,6 +217,11 @@ export function buildPackages({ version, archivesDir, binariesDir, outDir, repoR
   if (!existsSync(license)) {
     fail(`missing LICENSE at ${license}`);
   }
+  const readmeSource = join(repoRoot, 'README.md');
+  if (!existsSync(readmeSource)) {
+    fail(`missing README at ${readmeSource}`);
+  }
+  const readme = rewriteReadme(readFileSync(readmeSource, 'utf8'));
 
   let checksums = null;
   if (archivesDir !== undefined) {
@@ -233,7 +279,7 @@ export function buildPackages({ version, archivesDir, binariesDir, outDir, repoR
     }
   }
   writeJSON(join(mainDir, 'package.json'), main);
-  copyFileSync(join(TEMPLATES, 'main', 'README.md'), join(mainDir, 'README.md'));
+  writeFileSync(join(mainDir, 'README.md'), readme);
   copyFileSync(license, join(mainDir, 'LICENSE'));
   copyFileSync(join(TEMPLATES, 'main', 'bin', 'agent-status.js'), join(mainDir, 'bin', 'agent-status.js'));
   chmodSync(join(mainDir, 'bin', 'agent-status.js'), 0o755);

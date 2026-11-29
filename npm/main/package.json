@@ -1,7 +1,19 @@
 {
   "name": "@nchandar/agent-status",
   "version": "__VERSION__",
-  "description": "Live coding-agent status pane for Rex. Installs a thin launcher around the native agent-status binary.",
+  "description": "A Rex pane that lists your coding agents (Claude Code, Codex, OpenCode, Pi) with state, usage and context, and jumps to any of them.",
+  "keywords": [
+    "rex",
+    "terminal",
+    "tui",
+    "coding-agents",
+    "claude-code",
+    "codex",
+    "opencode",
+    "ai-agents",
+    "cli",
+    "agent-status"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",

@@ -22,7 +22,7 @@ the main package.
 ## 2. Test locally (never publishes)
 
 ```sh
-make test-npm                           # launcher and generator tests
+make test-npm                           # launcher, generator and metadata tests
 ./scripts/npm/integration.sh            # real npm, bun and pnpm installs
 make check                               # Go gate, unchanged
 ```
@@ -46,7 +46,31 @@ npm publish --dry-run --access public dist/npm/agent-status
 per-platform binaries with `--binaries DIR` instead of `--archives DIR` when
 testing without GoReleaser output.
 
-## 3. Release flow
+## 3. README and description
+
+The main package README is generated at build time from the repo root
+`README.md`; there is no hand-kept stub in `npm/main/` to drift. Relative
+images become `raw.githubusercontent.com` URLs and other relative links become
+`github.com/.../blob/main/` URLs, because npm does not resolve repository paths
+the way GitHub does. Anchors, absolute URLs and fenced code blocks stay as they
+are. Platform packages keep their short README.
+
+The description is one sentence, repeated in one field per file:
+
+| File | Field |
+|---|---|
+| `npm/main/package.json` | `description` |
+| `.goreleaser.yaml` | `brews[].description` |
+| GitHub repository About | description |
+
+Change all three together, and keep the keyword list in
+`npm/main/package.json` in step with what the tool does.
+
+npm freezes the README and the metadata of a published version: neither the
+description nor the README on the npm page can change without publishing a new
+version.
+
+## 4. Release flow
 
 1. Push tag `vX.Y.Z`. GoReleaser publishes the GitHub release with
    `agent-status_<version>_<os>_<arch>.tar.gz` and `checksums.txt`.
@@ -63,7 +87,7 @@ testing without GoReleaser output.
    can be completed without bumping. A published version can never be
    overwritten; fix the contents under a new version.
 
-## 4. Install (users)
+## 5. Install (users)
 
 ```sh
 npm i -g @nchandar/agent-status
@@ -71,7 +95,7 @@ bun add -g @nchandar/agent-status
 pnpm add -g @nchandar/agent-status
 ```
 
-## 5. Caveats
+## 6. Caveats
 
 1. `--omit=optional`, or optional dependencies disabled by policy, installs the
    launcher without a binary. It exits 1 and points at reinstalling, Homebrew,
@@ -84,7 +108,7 @@ pnpm add -g @nchandar/agent-status
 5. A Rex key binding should bypass the launcher and point at the native binary:
    `agent-status --print-path` prints the exact path and exits 0.
 
-## 6. Verified locally (2026-11-29)
+## 7. Verified locally (2026-11-29)
 
 - npm 11.20: installs `agent-status` plus only the host platform package, runs,
   `--print-path` inside the prefix, TTY render under `script`.

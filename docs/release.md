@@ -27,6 +27,30 @@ tag. Nothing here creates repos, secrets or releases by itself.
 
 The npm workflow publishes the `@nchandar/agent-status` packages from the same tag.
 
+## One description, one README
+
+The main npm README is generated at build time from the repo root `README.md`,
+so the npm page shows the same content as GitHub, with relative images and links
+rewritten to absolute GitHub URLs. Platform packages keep their short README.
+
+The description is one sentence with one field per file:
+
+| File | Field |
+|---|---|
+| `.goreleaser.yaml` | `brews[].description` and the release header |
+| `npm/main/package.json` | `description` |
+| GitHub repository About | description |
+
+Change all three together.
+
+The release body comes from `release.header` and `release.footer` in
+`.goreleaser.yaml`: what the tool is, the four install commands, how to verify
+the checksums. The changelog stays grouped by conventional type (features,
+fixes, others), with merge, docs, test and chore commits filtered out.
+
+npm freezes the README and the metadata of a published version, so a README or
+description fix only reaches the npm page with the next version.
+
 ## Verify a release
 
 ```sh
