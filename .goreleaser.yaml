@@ -37,6 +37,16 @@ checksum:
 changelog:
   use: github
   sort: asc
+  groups:
+    - title: Features
+      regexp: '^feat(\(.+\))?!?:'
+      order: 0
+    - title: Fixes
+      regexp: '^fix(\(.+\))?!?:'
+      order: 1
+    - title: Others
+      regexp: '^.*'
+      order: 2
   filters:
     exclude:
       - "^docs:"
@@ -44,6 +54,25 @@ changelog:
       - "^chore:"
       - "^Merge pull request"
       - "^Merge branch"
+
+release:
+  header: |
+    A Rex pane that lists your coding agents (Claude Code, Codex, OpenCode, Pi) with state, usage and context, and jumps to any of them.
+
+    ```sh
+    brew install nchandar/tap/agent-status
+    npm i -g @nchandar/agent-status
+    curl -fsSL https://raw.githubusercontent.com/nchandar/rex-agent-status/main/install.sh | sh
+    go install github.com/nchandar/rex-agent-status/cmd/agent-status@latest
+    ```
+
+    Docs and screenshots: https://github.com/nchandar/rex-agent-status#readme
+  footer: |
+    Verify the archives before installing:
+
+    ```sh
+    shasum -a 256 -c checksums.txt
+    ```
 
 brews:
   - name: agent-status
@@ -53,7 +82,7 @@ brews:
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
     directory: Formula
     homepage: https://github.com/nchandar/rex-agent-status
-    description: See every coding agent in your Rex session and jump to it
+    description: A Rex pane that lists your coding agents (Claude Code, Codex, OpenCode, Pi) with state, usage and context, and jumps to any of them.
     license: MIT
     install: |
       bin.install "agent-status"
