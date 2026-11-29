@@ -14,15 +14,48 @@ Works with Claude Code, Codex, OpenCode, Pi, and any agent that reports status t
 
 ![Board of agents grouped by state, with detail and activity below](docs/assets/hero.png)
 
-## Overview
+## What it is
 
-| Part | Meaning |
-|---|---|
-| Dot and state word | Red blocked, red error, green done, blue working, grey idle. The selected card has a heavy accent border. |
-| Name | The session, then the pane title or the window label you set. A title that is empty or only repeats the folder name is dropped. |
-| Chip | The harness: Claude orange, Codex green, OpenCode blue, Pi purple. |
-| Bar | Context use: green under 60%, yellow under 85%, red at 85% and up. |
-| Double click | Jump to that agent's tab on desktop. The phone cannot jump yet. The wheel scrolls without jumping. |
+A Rex pane that lists the coding agents in your Rex session: Claude Code, Codex, OpenCode, Pi, and any agent that reports its status to Rex over OSC 7501. Each card shows the agent's state, model, usage and working folder. Double click a card to jump to that agent's tab.
+
+## Why
+
+You have several agents in several panes or tabs, and no way to tell which one is blocked and waiting for you, which one is working, which one is done, or how much context it has used, without opening each. This puts it in one place, urgent first. A double click takes you to that agent, and it works in a narrow pane next to your work. Nothing to set up inside the agents.
+
+## What you see for each agent
+
+One card per agent, sorted urgent first: blocked, error, done, working, idle.
+
+| Field | Shows | Comes from |
+|---|---|---|
+| State | blocked, error, done, working, idle, or unknown when the agent never reports. | Rex status (OSC 7501), else the process name |
+| Name | The session, then the pane title or the window label you set. | Rex |
+| Doing | The agent's own activity line, when it reports one. | Rex status |
+| Harness | The agent tool, as a colored chip. | Rex, else the process name |
+| Model and effort | The model, and the effort level when the session records one. | The agent's own session files |
+| Context | A bar and a percentage of the context window used. | The agent's own session files |
+| Tokens | Tokens in and out. | The agent's own session files |
+| Cache | Cached tokens, read and written. | The agent's own session files |
+| Turns | Turns the session has taken. | The agent's own session files |
+| Working folder | The cwd, with `~` for your home. | Rex, from the pane's process |
+| Branch | The git branch of that folder. | git, read-only |
+| Age | Time since the agent last reported. | Rex status |
+| History | This agent's last state changes. | The pane |
+| Activity | Recent changes across all agents. | The pane |
+
+The dot and the state word are red for blocked and error, green for done, blue for working, grey for idle. The context bar is green under 60%, yellow under 85%, red at 85% and up. The harness chip is Claude orange, Codex green, OpenCode blue, Pi purple. The selected card has a heavy border. A title that is empty or only repeats the folder name is dropped. A `-` means the source had no value.
+
+A `~` before the context percentage means the transcript scan is still running or has hit its size cap, so the numbers can still grow.
+
+A double click jumps to that agent's tab. The wheel scrolls without jumping. A tap on a phone selects and expands a card; jumping from a phone is not supported yet.
+
+## Requirements
+
+- Rex installed, with the pane running inside Rex.
+- macOS or Linux, arm64 or x64; prebuilt binaries cover all four pairings.
+- Go 1.27 or newer only to build from source. The packaged installs do not need Go.
+
+Usage comes from the agent's own session files. All four agents give it when they run directly in a Rex pane. Claude also gives it under a multiplexer or as a background session, matched by session name; Codex, OpenCode and Pi keep their state there but show no usage. OpenCode needs `sqlite3` on the Rex server's `PATH`; see [Notes](#notes).
 
 ## Install
 
