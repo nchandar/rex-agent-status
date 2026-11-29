@@ -1,0 +1,10 @@
+{
+  "openai": {
+    "checkedAt": 1767261600000,
+    "models": [
+      {"id": "gpt-5.5", "name": "GPT-5.5", "contextWindow": 1000, "maxTokens": 128},
+      {"id": "new-model", "name": "New", "contextWindow": 1000, "maxTokens": 128},
+      {"id": "other", "name": "Other", "contextWindow": 200}
+    ]
+  }
+}

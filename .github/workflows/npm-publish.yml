@@ -1,0 +1,105 @@
+name: npm
+
+# Publishes @nchandar/agent-status and the four platform packages after a
+# GoReleaser release exists. A manual run can dry-run against any release tag.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to package, for example v0.1.0
+        required: true
+        type: string
+      dry-run:
+        description: Run npm publish --dry-run only
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: npm-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name == 'release' || inputs.tag != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          registry-url: https://registry.npmjs.org
+
+      - name: Resolve version
+        id: meta
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || false }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
+            echo "tag $TAG does not carry a semver version" >&2
+            exit 1
+          fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "dry-run=$DRY_RUN" >>"$GITHUB_OUTPUT"
+
+      - name: Download release archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/release
+          gh release download "$TAG" --dir dist/release \
+            --pattern 'agent-status_*' --pattern 'checksums.txt'
+
+      - name: Verify checksums
+        run: |
+          set -euo pipefail
+          cd dist/release
+          sha256sum -c checksums.txt
+
+      - name: Build npm packages
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/npm/build.mjs --version "$VERSION" --archives dist/release --out dist/npm
+
+      - name: Publish packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY_RUN: ${{ steps.meta.outputs.dry-run }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          # npm refuses a prerelease version without an explicit dist-tag.
+          tag_args=()
+          case "$VERSION" in
+            *-*) tag_args=(--tag next) ;;
+          esac
+          # Platform packages first, so the launcher never points at a version
+          # whose binaries are not on the registry yet.
+          for dir in agent-status-darwin-arm64 agent-status-darwin-x64 agent-status-linux-x64 agent-status-linux-arm64 agent-status; do
+            if [ "$DRY_RUN" != "true" ] && npm view "@nchandar/$dir@$VERSION" version >/dev/null 2>&1; then
+              echo "@nchandar/$dir@$VERSION is already published, skipping"
+              continue
+            fi
+            if [ "$DRY_RUN" = "true" ]; then
+              npm publish "dist/npm/$dir" --dry-run --access public "${tag_args[@]}"
+            else
+              npm publish "dist/npm/$dir" --provenance --access public "${tag_args[@]}"
+            fi
+          done

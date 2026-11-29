@@ -1,0 +1,60 @@
+name: Bug report
+description: Something is wrong with the pane, a jump, a theme or a command
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run `agent-status doctor --report` first. It is redacted and answers
+        most environment questions. Security issues belong in the private
+        report linked on the new-issue page, not here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that shows the bug.
+      placeholder: |
+        1. Open a Rex session with one idle opencode window
+        2. Run agent-status open --pane
+        3. Press a
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: agent-status doctor --report output
+      description: Paste the whole block. It contains no home paths, user names or agent text.
+      render: markdown
+    validations:
+      required: true
+  - type: input
+    id: layout
+    attributes:
+      label: Layout and pane size
+      description: From the panel footer or `agent-status doctor`, for example "auto, 120x40".
+      placeholder: auto, 120x40
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where is the agent running?
+      description: Agents inside another multiplexer report to it, not to Rex.
+      options:
+        - Directly in a Rex pane
+        - Inside tmux within Rex
+        - Inside herdr within Rex
+        - Somewhere else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: agent-status version
+      description: The first line of `agent-status doctor`, for example 1.2.0 (commit abc1234).

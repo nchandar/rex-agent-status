@@ -1,0 +1,17 @@
+[
+  {
+    "id": "ses_abc",
+    "directory": "/work/proj",
+    "model": "{\"id\":\"gpt-5.2\",\"providerID\":\"openai\",\"variant\":\"high\"}",
+    "agent": "build",
+    "tokens_input": 100,
+    "tokens_output": 20,
+    "tokens_reasoning": 5,
+    "tokens_cache_read": 30,
+    "tokens_cache_write": 7,
+    "cost": 0,
+    "time_created": 1767261600000,
+    "time_updated": 1767261660000,
+    "turns": 3
+  }
+]

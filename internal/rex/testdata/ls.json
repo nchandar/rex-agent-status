@@ -1,0 +1,12 @@
+{
+  "sessions": [
+    {
+      "session_id": "session:01a1d5ec-bfef-77a1-a4d1-8009e3631717",
+      "label": "Onboarding"
+    },
+    {
+      "session_id": "session:01a2243c-75bd-7a21-b26d-cdc21bbd0103",
+      "label": "morning-brook"
+    }
+  ]
+}

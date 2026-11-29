@@ -1,0 +1,6 @@
+.devkit/
+/agent-status
+/bin/
+/dist/
+# npm package templates keep a real bin/ directory with the launcher script.
+!/npm/**/bin/

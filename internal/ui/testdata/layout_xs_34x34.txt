@@ -1,0 +1,34 @@
+╭─ agent-status ─────────────────╮
+│ agents · session: dev-kit      │
+│ ● 1  ✖ 1  ⠋ 2  ✔ 1  ○ 1        │
+│ ────────────────────────────── │
+│                                │
+│  NEEDS YOU · 2 ─────────────── │
+│ ┏━ ● blocked ━━━━━  claude  ━┓ │
+│ ┃ dev-kit · build slice… 18m ┃ │
+│ ┃ Needs approval: run go te… ┃ │
+│ ┃ ██████░░ 78%  14t          ┃ │
+│ ┃ ────────────────────────── ┃ │
+│ ┃ tokens  412k in · 38k out  ┃ │
+│ ┃ cwd     ~/dev-kit          ┃ │
+│ ┃ branch  feat/agent-status  ┃ │
+│ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
+│ ╭─ ✖ error ────────  codex  ─╮ │
+│ │ blog · draft post      2h  │ │
+│ │ Rate limited, retry in 4m  │ │
+│ │ ███████░ 88%  22t          │ │
+│ ╰────────────────────────────╯ │
+│  DONE · 1 ──────────────────── │
+│ ╭─ ✔ done ────────  claude  ─╮ │
+│ │ viewy · fix login bug  1h  │ │
+│ │ Finished: 3 files changed… │ │
+│ │ █████░░░ 64%  31t          │ │
+│ ╰────────────────────────────╯ │
+│  WORKING · 2 ───────────────── │
+│ ╭─ ⠋ working ──────  codex  ─╮ │
+│ │ dev-kit · spawn rex ba… 7m │ │
+│ │ ███░░░░░ 41%  5t           │ │
+│  ▼ 2 more                      │
+│ ────────────────────────────── │
+│ enter jump  j/k  /  q          │
+╰────────────────────────────────╯

@@ -1,0 +1,80 @@
+{
+  "revision": 1000000015,
+  "session_id": "session:01a2243c-75bd-7a21-b26d-cdc21bbd0103",
+  "label": "morning-brook",
+  "active_window_id": "window:01a2247b-1c90-7ca6-8258-713f6cf52bdf",
+  "windows": [
+    {
+      "window_id": "window:01a2243c-75e4-71f0-93ab-befa8ce370e7",
+      "label": "Window 8ce370e7",
+      "focused_block_id": "block:01a2243c-75bd-7ca6-8249-30cbb5031355",
+      "layers": [
+        {
+          "layer_id": "layer:01a2243c-75e4-71ff-8721-42cbbb582531",
+          "kind": "tiled",
+          "bounds": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "layout": {
+            "rect": [
+              0,
+              0,
+              1,
+              1
+            ],
+            "block_id": "block:01a2243c-75bd-7ca6-8249-30cbb5031355"
+          },
+          "blocks": [
+            {
+              "block_id": "block:01a2243c-75bd-7ca6-8249-30cbb5031355",
+              "label": "shell",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "f4cf56d2-34e9-4745-9f1d-fabe891f9cdf",
+              "owner": "client:01a225b8-c80d-76ae-9960-b907551bd5e7"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "window_id": "window:01a2247b-1c90-7ca6-8258-713f6cf52bdf",
+      "label": "Window 6cf52bdf",
+      "focused_block_id": "block:01a2247b-1c74-7334-8fe8-73b64e5a7a98",
+      "layers": [
+        {
+          "layer_id": "layer:01a2247b-1c90-7cb5-8acc-49569d99c92c",
+          "kind": "tiled",
+          "bounds": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "layout": {
+            "rect": [
+              0,
+              0,
+              1,
+              1
+            ],
+            "block_id": "block:01a2247b-1c74-7334-8fe8-73b64e5a7a98"
+          },
+          "blocks": [
+            {
+              "block_id": "block:01a2247b-1c74-7334-8fe8-73b64e5a7a98",
+              "label": "shell",
+              "creator_name": "com.superlogical.terminal",
+              "flavor": "com.superlogical.terminal.shell",
+              "host_id": "f4cf56d2-34e9-4745-9f1d-fabe891f9cdf",
+              "owner": "client:01a225b8-c80d-76ae-9960-b907551bd5e7"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

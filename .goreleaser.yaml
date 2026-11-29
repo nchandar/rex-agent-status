@@ -1,0 +1,61 @@
+# Release artifacts for GitHub Releases, the install script and the Homebrew
+# tap. Run `make release-snapshot` to build them locally without publishing.
+version: 2
+
+project_name: agent-status
+
+builds:
+  - id: agent-status
+    main: ./cmd/agent-status
+    binary: agent-status
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - id: agent-status
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^Merge pull request"
+      - "^Merge branch"
+
+brews:
+  - name: agent-status
+    repository:
+      owner: nchandar
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Formula
+    homepage: https://github.com/nchandar/rex-agent-status
+    description: See every coding agent in your Rex session and jump to it
+    license: MIT
+    install: |
+      bin.install "agent-status"
+    test: |
+      system "#{bin}/agent-status", "version"

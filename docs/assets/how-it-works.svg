@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 452" width="900" height="452" role="img" aria-label="How rex-agent-status works: agents report status to Rex, agent-status reads it and draws the pane">
+<title>How rex-agent-status works</title>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker><marker id="ad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker></defs>
+<rect width="900" height="452" rx="14" fill="#1e1e2e"/>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#cdd6f4">
+<rect x="24.0" y="18" width="640" height="88" rx="12" fill="#181825" stroke="#6c7086"/>
+<text x="344" y="40" text-anchor="middle" font-weight="700" fill="#cba6f7" font-size="14">Your agents</text>
+<rect x="60.0" y="52" width="130" height="40" rx="8" fill="#fab387"/><text x="125.0" y="77" text-anchor="middle" fill="#11111b" font-weight="700" font-size="14">Claude Code</text>
+<rect x="206.0" y="52" width="130" height="40" rx="8" fill="#a6e3a1"/><text x="271.0" y="77" text-anchor="middle" fill="#11111b" font-weight="700" font-size="14">Codex</text>
+<rect x="352.0" y="52" width="130" height="40" rx="8" fill="#89b4fa"/><text x="417.0" y="77" text-anchor="middle" fill="#11111b" font-weight="700" font-size="14">OpenCode</text>
+<rect x="498.0" y="52" width="130" height="40" rx="8" fill="#cba6f7"/><text x="563.0" y="77" text-anchor="middle" fill="#11111b" font-weight="700" font-size="14">Pi</text>
+<line x1="344" y1="106" x2="344" y2="146" stroke="#89b4fa" stroke-width="2.5" marker-end="url(#ar)"/><text x="360" y="131" fill="#a6adc8" font-size="13">report status (OSC 7501)</text>
+<rect x="124.0" y="150" width="440" height="58" rx="12" fill="#181825" stroke="#6c7086"/><text x="344" y="174" text-anchor="middle" font-weight="700" fill="#cba6f7" font-size="15">Rex</text><text x="344" y="194" text-anchor="middle" fill="#a6adc8" font-size="13">your terminal sees every agent</text>
+<line x1="344" y1="208" x2="344" y2="246" stroke="#89b4fa" stroke-width="2.5" marker-end="url(#ar)"/><text x="360" y="232" fill="#a6adc8" font-size="13">events</text>
+<rect x="24.0" y="250" width="640" height="116" rx="14" fill="#181825" stroke="#6c7086"/><text x="344" y="274" text-anchor="middle" font-weight="700" fill="#cba6f7" font-size="15">agent-status</text>
+<rect x="46.0" y="286" width="188" height="64" rx="10" fill="#1e1e2e" stroke="#6c7086"/><text x="140.0" y="312" text-anchor="middle" font-weight="700" fill="#cdd6f4">collect</text><text x="140.0" y="334" text-anchor="middle" fill="#a6adc8" font-size="13">state, tab, pid</text>
+<rect x="250.0" y="286" width="188" height="64" rx="10" fill="#1e1e2e" stroke="#6c7086"/><text x="344.0" y="312" text-anchor="middle" font-weight="700" fill="#cdd6f4">read usage</text><text x="344.0" y="334" text-anchor="middle" fill="#a6adc8" font-size="13">tokens, context</text>
+<rect x="454.0" y="286" width="188" height="64" rx="10" fill="#1e1e2e" stroke="#6c7086"/><text x="548.0" y="312" text-anchor="middle" font-weight="700" fill="#cdd6f4">draw</text><text x="548.0" y="334" text-anchor="middle" fill="#a6adc8" font-size="13">cards, board</text>
+<line x1="664.0" y1="308" x2="712.0" y2="308" stroke="#89b4fa" stroke-width="2.5" marker-end="url(#ar)"/>
+<rect x="716.0" y="258" width="156" height="100" rx="12" fill="#181825" stroke="#cba6f7" stroke-width="2"/><text x="794.0" y="296" text-anchor="middle" font-weight="700" fill="#cba6f7" font-size="16">Your pane</text><text x="794.0" y="320" text-anchor="middle" fill="#a6adc8" font-size="13">double click a card</text><text x="794.0" y="338" text-anchor="middle" fill="#a6adc8" font-size="13">to jump to it</text>
+<rect x="244" y="384" width="200" height="34" rx="8" fill="#181825" stroke="#94e2d5" stroke-dasharray="5 4"/><text x="344" y="406" text-anchor="middle" fill="#94e2d5" font-weight="700">agents' own files</text>
+<line x1="344" y1="384" x2="344" y2="368" stroke="#94e2d5" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#ad)"/>
+</g></svg>

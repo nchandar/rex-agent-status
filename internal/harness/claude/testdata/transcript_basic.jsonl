@@ -1,0 +1,5 @@
+{"type":"summary","summary":"older conversation","unknownKey":true}
+{"type":"user","message":{"role":"user","content":"hi"},"uuid":"u1"}
+{"type":"assistant","message":{"id":"m1","model":"claude-sonnet-4-5","usage":{"input_tokens":100,"output_tokens":20,"cache_read_input_tokens":1000,"cache_creation_input_tokens":50}},"uuid":"a1","extra":{"nested":1}}
+{"type":"user","message":{"role":"user","content":"again"},"uuid":"u2"}
+{"type":"assistant","message":{"id":"m2","model":"claude-opus-4-1","usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":2000,"cache_creation_input_tokens":0}},"uuid":"a2"}

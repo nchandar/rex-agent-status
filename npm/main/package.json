@@ -1,0 +1,32 @@
+{
+  "name": "@nchandar/agent-status",
+  "version": "__VERSION__",
+  "description": "Live coding-agent status pane for Rex. Installs a thin launcher around the native agent-status binary.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nchandar/rex-agent-status.git"
+  },
+  "homepage": "https://github.com/nchandar/rex-agent-status",
+  "bugs": "https://github.com/nchandar/rex-agent-status/issues",
+  "bin": {
+    "agent-status": "bin/agent-status.js"
+  },
+  "optionalDependencies": {
+    "@nchandar/agent-status-darwin-arm64": "__VERSION__",
+    "@nchandar/agent-status-darwin-x64": "__VERSION__",
+    "@nchandar/agent-status-linux-x64": "__VERSION__",
+    "@nchandar/agent-status-linux-arm64": "__VERSION__"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

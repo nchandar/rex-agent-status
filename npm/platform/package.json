@@ -1,0 +1,26 @@
+{
+  "name": "@nchandar/agent-status-__PLATFORM__",
+  "version": "__VERSION__",
+  "description": "Native agent-status binary for __OS__ __CPU__. Install @nchandar/agent-status instead.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nchandar/rex-agent-status.git"
+  },
+  "homepage": "https://github.com/nchandar/rex-agent-status",
+  "bugs": "https://github.com/nchandar/rex-agent-status/issues",
+  "os": [
+    "__OS__"
+  ],
+  "cpu": [
+    "__CPU__"
+  ],
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

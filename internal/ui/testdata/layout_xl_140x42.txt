@@ -1,0 +1,42 @@
+╭─ agent-status ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ agents · session: dev-kit                                                        ● 1 blocked  ✖ 1 error  ⠋ 2 working  ✔ 1 done  ○ 1 idle │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│                                                                                                                                          │
+│  NEEDS YOU · 2 ─────────────────────────────  DONE · 1 ──────────────────────────────────  WORKING · 3 ───────────────────────────────── │
+│ ┏━ ● blocked ━━━━━━━━━━━━━━━━━━━  claude  ━┓ ╭─ ✔ done ──────────────────────  claude  ─╮ ╭─ ⠋ working ──────────────────────  codex  ─╮ │
+│ ┃ dev-kit · build slice 1             18m  ┃ │ viewy · fix login bug                1h  │ │ dev-kit · spawn rex backend            7m  │ │
+│ ┃ ██████░░ 78%  sonnet-5-5  14t            ┃ │ █████░░░ 64%  opus-5-5  31t              │ │ ███░░░░░ 41%  gpt-5.6-terra  5t            │ │
+│ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ╰──────────────────────────────────────────╯ ╰────────────────────────────────────────────╯ │
+│ ╭─ ✖ error ──────────────────────  codex  ─╮                                              ╭─ ⠋ working ───────────────────  opencode  ─╮ │
+│ │ blog · draft post                    2h  │                                              │ dev-kit · Herder plugin research and p… 3m │ │
+│ │ ███████░ 88%  gpt-5.6-terra  22t         │                                              │ ██░░░░░░ 23%~  gpt-5.5  3t                 │ │
+│ ╰──────────────────────────────────────────╯                                              ╰────────────────────────────────────────────╯ │
+│                                                                                            IDLE ───────────────────────────────────────  │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                            ▼ more                                        │
+│                                                                                                                                          │
+│ ╭─ dev-kit · build slice 1 ───────────────────────────────────────╮ ╭─ activity ──────────────────────────────────────────── 8 events ─╮ │
+│ │ tool     claude  sonnet-5-5                                     │ │ now      blocked  claude  build slice 1                          │ │
+│ │ effort  high                                                    │ │ 2m ago   working  claude  build slice 1                          │ │
+│ │ state   ● blocked (permission)                                  │ │ 3m ago   working  opencode  Herder plugin research and plan for… │ │
+│ │ context █████████░░░ 78%                                        │ │ 4m ago   idle     opencode  Herder plugin research and plan for… │ │
+│ │ tokens  412k in · 38k out                                       │ │ 6m ago   idle     claude  build slice 1                          │ │
+│ │ cache   1.9M                                                    │ │ 7m ago   working  codex  spawn rex backend                       │ │
+│ │ turns   14 · age 18m                                            │ │ 9m ago   idle     codex  spawn rex backend                       │ │
+│ │ cwd     ~/dev-kit                                               │ │ 14m ago  working  codex  spawn rex backend                       │ │
+│ │ branch  feat/agent-status                                       │ │                                                                  │ │
+│ │ block   01a2248b-0507                                           │ │                                                                  │ │
+│ │                                                                 │ │                                                                  │ │
+│ │ ▌ Needs approval: run go test ./...                             │ │                                                                  │ │
+│ │                                                                 │ │                                                                  │ │
+│ │ HISTORY                                                         │ │                                                                  │ │
+│ │ blocked                                                     now │ │                                                                  │ │
+│ │ working                                                  2m ago │ │                                                                  │ │
+│ │ idle                                                     6m ago │ │                                                                  │ │
+│ │                                                                 │ │                                                                  │ │
+│ │                                                                 │ │                                                                  │ │
+│ ╰─────────────────────────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────────────────────╯ │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│ dbl-click or enter jump  j/k move  a scope  f state  / filter  q quit                                                scope: all sessions │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

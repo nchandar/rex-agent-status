@@ -1,0 +1,11 @@
+{
+  "openai": {
+    "id": "openai",
+    "models": {
+      "gpt-5.2": {
+        "id": "gpt-5.2",
+        "limit": {"context": 10000, "output": 2000}
+      }
+    }
+  }
+}

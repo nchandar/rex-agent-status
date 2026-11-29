@@ -1,0 +1,30 @@
+╭─ agent-status ───────────────────────────────────────────────────────────────────────────────────╮
+│ agents · session: dev-kit                ● 1 blocked  ✖ 1 error  ⠋ 2 working  ✔ 1 done  ○ 1 idle │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────── │
+│                                                                                                  │
+│  NEEDS YOU · 2 ───────────────────────────────────── ╭─ dev-kit · build slice 1 ───────────────╮ │
+│ ┏━ ● blocked ━━━━━━━━━━━━━━━━━━━━━━━━━━━  claude  ━┓ │ tool     claude  sonnet-5-5             │ │
+│ ┃ dev-kit · build slice 1                     18m  ┃ │ effort  high                            │ │
+│ ┃ Needs approval: run go test ./...                ┃ │ state   ● blocked (permission)          │ │
+│ ┃ ██████░░ 78%  sonnet-5-5  14t                    ┃ │ context █████████░░░ 78%                │ │
+│ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │ tokens  412k in · 38k out               │ │
+│ ╭─ ✖ error ──────────────────────────────  codex  ─╮ │ cache   1.9M                            │ │
+│ │ blog · draft post                            2h  │ │ turns   14 · age 18m                    │ │
+│ │ Rate limited, retry in 4m                        │ │ cwd     ~/dev-kit                       │ │
+│ │ ███████░ 88%  gpt-5.6-terra  22t                 │ │ branch  feat/agent-status               │ │
+│ ╰──────────────────────────────────────────────────╯ │ block   01a2248b-0507                   │ │
+│  DONE · 1 ────────────────────────────────────────── │                                         │ │
+│ ╭─ ✔ done ──────────────────────────────  claude  ─╮ │ ▌ Needs approval: run go test ./...     │ │
+│ │ viewy · fix login bug                        1h  │ │                                         │ │
+│ │ Finished: 3 files changed, tests green           │ │ HISTORY                                 │ │
+│ │ █████░░░ 64%  opus-5-5  31t                      │ │ blocked                             now │ │
+│ ╰──────────────────────────────────────────────────╯ │ working                          2m ago │ │
+│  WORKING · 2 ─────────────────────────────────────── │ idle                             6m ago │ │
+│ ╭─ ⠋ working ────────────────────────────  codex  ─╮ │                                         │ │
+│ │ dev-kit · spawn rex backend                  7m  │ │                                         │ │
+│ │ ███░░░░░ 41%  gpt-5.6-terra  5t                  │ │                                         │ │
+│ ╰──────────────────────────────────────────────────╯ │                                         │ │
+│  ▼ 2 more                                            ╰─────────────────────────────────────────╯ │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────── │
+│ dbl-click or enter jump  j/k move  a scope  f state  / filter  q quit        scope: all sessions │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
