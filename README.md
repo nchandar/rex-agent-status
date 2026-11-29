@@ -76,19 +76,27 @@ Works with Claude Code, Codex, OpenCode, Pi, and any agent that reports status t
 
 Go developers can also run `go install github.com/nchandar/rex-agent-status/cmd/agent-status@latest`.
 
-Open the pane with `agent-status open --pane`. Bind a key with [docs/rex-lua.md](docs/rex-lua.md). The Rex key binding needs the binary's absolute path.
+Open the pane with `agent-status open --pane`. Bind a key to its absolute path with [docs/rex-lua.md](docs/rex-lua.md).
 
 ## Usage
 
 | Do | How |
 |---|---|
-| Open, close, toggle | `agent-status open`, `agent-status close`, `agent-status toggle` |
-| Pane or tab | `open --pane` (default) or `open --tab` |
-| Select | click or tap a card, or `j` / `k` |
+| Open, close, toggle | start, stop or toggle the pane |
+| Pane or tab | open in a Rex pane (default) or a tab |
+| Select | click or tap a card, or press `j` / `k` |
 | Jump to the agent | double click it on desktop (blocked, working, done, any card), or press `enter`. The phone cannot jump yet |
 | Scope and filter | `a` all sessions, `f` state, `/` text |
 | Scroll | wheel, `PgUp` / `PgDn` |
 | Quit | `q` |
+
+```sh
+agent-status open
+agent-status close
+agent-status toggle
+agent-status open --pane
+agent-status open --tab
+```
 
 ## Screenshots
 
