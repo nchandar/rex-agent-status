@@ -591,3 +591,26 @@ func TestWheelScrollDrawsNoOffsetLabel(t *testing.T) {
 		t.Fatalf("view draws a scroll offset label:\n%s", got)
 	}
 }
+
+// A tall medium-width pane has room under the list; it must show activity and
+// the summary instead of leaving the rest of the pane empty.
+func TestTallMediumPaneShowsActivityAndSummary(t *testing.T) {
+	for _, w := range []int{60, 82, 99} {
+		m := modelFor(t, LayoutAuto, w, 60, 4)
+		text := ansi.Strip(m.View().Content)
+		for _, want := range []string{"activity", "summary"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("width %d: tall pane missing %q box", w, want)
+			}
+		}
+	}
+}
+
+// A short medium pane has no room for extras; the selected card keeps expanding inline.
+func TestShortMediumPaneStillExpandsSelectedCard(t *testing.T) {
+	m := modelFor(t, LayoutStack, 80, 24, 3)
+	text := ansi.Strip(m.View().Content)
+	if !strings.Contains(text, "tokens") || strings.Contains(text, "summary") {
+		t.Fatalf("short medium pane should expand the card and skip extras: %q", text)
+	}
+}
