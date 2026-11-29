@@ -76,15 +76,35 @@ usage. The pane then looks for the one live Claude session whose `name` equals
 the pane title, checks that the pid is alive and that the recorded process start
 agrees, and reads that transcript. The same name match runs when the pid's own
 session exists but is an empty stub, as after a resume whose continuation file
-is missing. The counters are marked approximate because the title link is
-weaker than a pid walk. If two live sessions share a name, the row shows nothing
-rather than guessing; rename one tab or the session in Claude.
+is missing. The counters are read from that session's transcript and are exact
+once the scan finishes; the title link can still pick the wrong session, which
+is why a duplicate name shows nothing rather than a guess. If two live sessions
+share a name, the row shows nothing rather than guessing; rename one tab or the
+session in Claude.
 
 Codex, OpenCode and Pi tie a process to a session by cwd and process start time,
 not by a name the pane can see. Under a multiplexer or a background session they
-keep the agent's state but show no usage. The `~` marker means the read started
-inside a large transcript and missed earlier bytes; it is not added just because
-the pid-to-session join was a guess.
+keep the agent's state but show no usage.
+
+## Usage counters and the `~` marker
+
+The Claude, Codex and Pi adapters stream the whole transcript from byte zero and
+sum every unique message, so a 33 MB session reports every turn, input token,
+output token and cache byte, not a lower bound from the end of the file. A
+refresh reads only the bytes appended since the last one; an unchanged file
+costs one stat.
+
+The `~` marker on the context reading means the counters are not final yet:
+
+- the first scan of a large transcript runs in 200 ms slices on the lookup
+  worker and resumes on later refreshes, so a huge file can show a partial
+  count for a few refreshes;
+- a transcript over 512 MiB freezes at the cap and keeps the marker.
+
+A fully scanned file shows exact counters with no marker. Lines over 8 MiB are
+skipped whole and counted as bad lines (`BadLines`); they do not make the
+counters approximate. A pid-to-session guess or a title match does not add the
+marker on its own.
 
 ## Dev mode
 
