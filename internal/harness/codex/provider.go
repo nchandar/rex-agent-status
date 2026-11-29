@@ -60,8 +60,7 @@ type Provider struct {
 }
 
 type rolloutJoin struct {
-	path   string
-	approx bool
+	path string
 }
 
 // New returns a provider rooted at home, which tests point at a temp dir.
@@ -154,7 +153,7 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 	if pid <= 0 {
 		return harness.Info{}, false
 	}
-	path, heuristic := p.rolloutPath(pid)
+	path := p.rolloutPath(pid)
 	if path == "" {
 		return harness.Info{}, false
 	}
@@ -202,7 +201,8 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 	if st.hasLast && st.window > 0 {
 		info.CtxPct = int((st.last*100 + st.window/2) / st.window)
 	}
-	info.Approx = heuristic || st.tail || st.bad > 0
+	// Only a truncated first read misses bytes; a cwd guess alone is not a marker.
+	info.Approx = st.tail || st.bad > 0
 	return info, true
 }
 
@@ -243,33 +243,32 @@ func (p *Provider) pruneStatesLocked() {
 
 // rolloutPath prefers the file the process holds open, then falls back to a
 // cwd match near the process start, which is why that path is marked Approx.
-func (p *Provider) rolloutPath(pid int) (string, bool) {
+func (p *Provider) rolloutPath(pid int) string {
 	if j, ok := p.joins.Get(pid); ok {
-		return j.path, j.approx
+		return j.path
 	}
-	path, approx, start := p.resolveRollout(pid)
+	path, start := p.resolveRollout(pid)
 	ttl := negativeJoinTTL
 	if path != "" {
 		ttl = positiveJoinTTL
 	}
-	p.joins.Set(pid, start, rolloutJoin{path: path, approx: approx}, ttl)
-	return path, approx
+	p.joins.Set(pid, start, rolloutJoin{path: path}, ttl)
+	return path
 }
 
-func (p *Provider) resolveRollout(pid int) (string, bool, time.Time) {
+func (p *Provider) resolveRollout(pid int) (string, time.Time) {
 	if path := p.openRollout(pid); path != "" {
-		return path, false, p.startTime(pid)
+		return path, p.startTime(pid)
 	}
 	if !p.isCodex(pid) {
-		return "", false, time.Time{}
+		return "", time.Time{}
 	}
 	start := p.startTime(pid)
 	cwd := p.cwd(pid)
 	if cwd == "" {
-		return "", false, start
+		return "", start
 	}
-	path := p.findByCwd(cwd, start)
-	return path, path != "", start
+	return p.findByCwd(cwd, start), start
 }
 
 func (p *Provider) openRollout(pid int) string {

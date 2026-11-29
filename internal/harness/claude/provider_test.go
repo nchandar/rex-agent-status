@@ -85,7 +85,6 @@ func TestLookupReadsModelTurnsAndTokens(t *testing.T) {
 		TokensIn:  107,
 		TokensOut: 23,
 		Cache:     3050,
-		Approx:    true,
 	}
 	if info != want {
 		t.Fatalf("info = %+v, want %+v", info, want)
@@ -122,8 +121,8 @@ func TestLookupContextUsesLastUsageAndDefaultWindow(t *testing.T) {
 	if !ok {
 		t.Fatal("Lookup failed")
 	}
-	if info.CtxPct != 50 || !info.Approx {
-		t.Fatalf("CtxPct = %d Approx = %v, want 50/true from the 200000 default", info.CtxPct, info.Approx)
+	if info.CtxPct != 50 || info.Approx {
+		t.Fatalf("CtxPct = %d Approx = %v, want 50/false from a complete read", info.CtxPct, info.Approx)
 	}
 }
 
@@ -139,6 +138,39 @@ func appendFile(t *testing.T, path, data string) {
 	}
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestContextUsesTheModelsRealWindow(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, "testdata/session.json", "sessions/4242.json")
+	writeFile(t, home, "projects/-work-proj/"+sessionID+".jsonl", []byte(
+		`{"type":"assistant","message":{"id":"m1","model":"claude-sonnet-5-5","usage":{"input_tokens":42000,"cache_read_input_tokens":0}}}`+"\n"))
+
+	info, ok := claude.New(home).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.CtxPct != 4 {
+		t.Fatalf("CtxPct = %d, want 4 from 42000 of the model's 1M window", info.CtxPct)
+	}
+	if info.Approx {
+		t.Fatal("a complete read marked itself approximate")
+	}
+}
+
+func TestContextNeverExceeds100(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, "testdata/session.json", "sessions/4242.json")
+	writeFile(t, home, "projects/-work-proj/"+sessionID+".jsonl", []byte(
+		`{"type":"assistant","message":{"id":"m1","model":"unknown-model","usage":{"input_tokens":250000}}}`+"\n"))
+
+	info, ok := claude.New(home).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.CtxPct != 100 {
+		t.Fatalf("CtxPct = %d, want a clamp at 100", info.CtxPct)
 	}
 }
 
@@ -375,8 +407,24 @@ func TestLookupKeepsAStubWhenTheContinuationIsMissing(t *testing.T) {
 	if !ok {
 		t.Fatal("Lookup failed")
 	}
-	if info.Model != "" || info.Turns != 0 || info.CtxPct != model.NA {
-		t.Fatalf("info = %+v, want the empty stub's zero usage", info)
+	if info != harness.Unknown() {
+		t.Fatalf("info = %+v, want unknown counters for a stub with no messages", info)
+	}
+}
+
+func TestLookupAnEmptyTranscriptShowsUnknownNotZeros(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, "testdata/session.json", "sessions/4242.json")
+	writeFile(t, home, "projects/-work-proj/"+sessionID+".jsonl", []byte(
+		`{"type":"last-prompt","sessionId":"`+sessionID+`"}`+"\n"+
+			`{"type":"system","subtype":"init"}`+"\n"))
+
+	info, ok := claude.New(home).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info != harness.Unknown() {
+		t.Fatalf("info = %+v, want unknown counters, not zeros", info)
 	}
 }
 
@@ -390,8 +438,8 @@ func TestLookupRejectsABadContinuationID(t *testing.T) {
 	if !ok {
 		t.Fatal("Lookup failed")
 	}
-	if info.Turns != 0 {
-		t.Fatalf("info = %+v, want the stub unchanged", info)
+	if info != harness.Unknown() {
+		t.Fatalf("info = %+v, want the stub unchanged as unknown", info)
 	}
 }
 
@@ -447,7 +495,8 @@ func TestLookupCwdSlug(t *testing.T) {
 			home := t.TempDir()
 			writeFile(t, home, "sessions/4242.json", []byte(`{"pid":4242,"sessionId":"abc","cwd":"`+cwd+`"}`))
 			writeFile(t, home, "projects/"+dir+"/abc.jsonl", []byte(
-				`{"type":"user","message":{"role":"user","content":"hi"}}`+"\n"))
+				`{"type":"user","message":{"role":"user","content":"hi"}}`+"\n"+
+					`{"type":"assistant","message":{"model":"m","usage":{"input_tokens":1}}}`+"\n"))
 
 			info, ok := claude.New(home).Lookup(pid)
 			if !ok {
@@ -472,7 +521,7 @@ func TestLookupWaitsForCompleteLine(t *testing.T) {
 	if !ok {
 		t.Fatal("first Lookup failed")
 	}
-	if info.Turns != 1 || info.TokensIn != 0 {
+	if info != harness.Unknown() {
 		t.Fatalf("partial line was consumed: %+v", info)
 	}
 

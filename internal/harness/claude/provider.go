@@ -85,6 +85,7 @@ type transcriptState struct {
 	model       string
 	ctx         int64
 	hasCtx      bool
+	hasUsage    bool
 	seen        map[string]struct{}
 	seenOrder   []string
 	at          time.Time
@@ -177,6 +178,11 @@ func (p *Provider) usage(sf sessionFile) (harness.Info, bool) {
 	if err := p.consume(f, st, fi.Size()); err != nil {
 		return info, true
 	}
+	if !st.hasUsage {
+		// A session file can exist before its first reply; zeros are not a
+		// measurement, so keep every counter unknown.
+		return info, true
+	}
 
 	info.Model = st.model
 	info.Turns = st.turns
@@ -186,7 +192,8 @@ func (p *Provider) usage(sf sessionFile) (harness.Info, bool) {
 	if st.hasCtx {
 		info.CtxPct = contextPct(st.ctx, contextWindow(st.model))
 	}
-	info.Approx = st.tail || st.bad > 0 || st.hasCtx
+	// The marker means bytes were missed, not that a context percentage exists.
+	info.Approx = st.tail || st.bad > 0
 	return info, true
 }
 
@@ -309,6 +316,7 @@ func (p *Provider) apply(st *transcriptState, line []byte) {
 		st.cache += l.Message.Usage.CacheReadTokens + l.Message.Usage.CacheCreationTokens
 		st.ctx = l.Message.Usage.InputTokens + l.Message.Usage.CacheReadTokens + l.Message.Usage.CacheCreationTokens
 		st.hasCtx = true
+		st.hasUsage = true
 	}
 }
 

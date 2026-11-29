@@ -208,8 +208,8 @@ func TestLookupFallsBackToCwdAndNearestStart(t *testing.T) {
 	if !ok {
 		t.Fatal("cwd fallback did not match a codex process")
 	}
-	if info.Model != "new-model" || info.Effort != "high" || !info.Approx {
-		t.Fatalf("info = %+v, want new-model/high/Approx", info)
+	if info.Model != "new-model" || info.Effort != "high" || info.Approx {
+		t.Fatalf("info = %+v, want new-model/high without a truncation marker", info)
 	}
 	if _, err := os.Stat(newer); err != nil {
 		t.Fatal(err)
