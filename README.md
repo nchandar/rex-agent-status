@@ -74,7 +74,7 @@ Works with Claude Code, Codex, OpenCode, Pi, and any agent that reports status t
    make check
    ```
 
-Rows 1 to 4 work after the first tagged release. Go developers can still `go install github.com/nchandar/rex-agent-status/cmd/agent-status@latest`.
+Go developers can also run `go install github.com/nchandar/rex-agent-status/cmd/agent-status@latest`.
 
 Open the pane with `agent-status open --pane`. Bind a key with [docs/rex-lua.md](docs/rex-lua.md). The Rex key binding needs the binary's absolute path.
 
