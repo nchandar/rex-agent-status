@@ -308,15 +308,17 @@ func TestSecondLookupReadsOnlyNewBytes(t *testing.T) {
 	if !ok {
 		t.Fatal("second Lookup failed")
 	}
-	if info.TokensIn != 1000 || info.TokensOut != 50 {
-		t.Fatalf("second Lookup reread old bytes: %+v", info)
+	// The in-place edit changed the head, so the file is rescanned once and the
+	// cumulative token_count it holds is exact.
+	if info.TokensIn != 999999 || info.TokensOut != 50 {
+		t.Fatalf("second Lookup did not rescan the rewritten file: %+v", info)
 	}
 	if info.Turns != 2 {
 		t.Fatalf("Turns = %d, want 2", info.Turns)
 	}
 }
 
-func TestFirstLookupReadsOnlyTailWindow(t *testing.T) {
+func TestFirstLookupCountsTheWholeFile(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, ".codex", "sessions", "2026/01/01/rollout-2026-01-01T10-00-00-01abc.jsonl")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -349,12 +351,12 @@ func TestFirstLookupReadsOnlyTailWindow(t *testing.T) {
 	want := harness.Info{
 		Model:     "new-model",
 		Effort:    "high",
-		Turns:     1,
+		Turns:     2,
 		CtxPct:    30,
 		TokensIn:  42,
 		TokensOut: 50,
 		Cache:     21,
-		Approx:    true,
+		Approx:    false,
 	}
 	if info != want {
 		t.Fatalf("info = %+v, want %+v", info, want)
@@ -372,7 +374,7 @@ func TestLookupSkipsOversizedLines(t *testing.T) {
 	}
 
 	appendFile(t, path,
-		`{"type":"event_msg","payload":{"type":"note","data":"`+strings.Repeat("x", 1<<20)+`"}}`+"\n"+
+		`{"type":"event_msg","payload":{"type":"note","data":"`+strings.Repeat("x", 8<<20)+`"}}`+"\n"+
 			turnLine("2026-01-01T10:00:02.000Z", "m1", "high")+"\n"+
 			tokenLine("2026-01-01T10:00:03.000Z", 100, 10, 100)+"\n")
 
@@ -402,7 +404,7 @@ func TestLookupSkipsMalformedLines(t *testing.T) {
 	if !ok {
 		t.Fatal("Lookup failed")
 	}
-	if info.TokensIn != 100 || info.Model != "m1" || !info.Approx {
+	if info.TokensIn != 100 || info.Model != "m1" || info.Approx {
 		t.Fatalf("info = %+v", info)
 	}
 	if got := p.BadLines(); got != 2 {

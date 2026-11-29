@@ -375,7 +375,7 @@ func TestLookupSkipsOversizedLines(t *testing.T) {
 	}
 
 	appendFile(t, path,
-		`{"type":"message","id":"big","parentId":null,"timestamp":"`+localTime(10, 0, 3)+`","message":{"role":"toolResult","content":"`+strings.Repeat("x", 1<<20)+`"}}`+"\n"+
+		`{"type":"message","id":"big","parentId":null,"timestamp":"`+localTime(10, 0, 3)+`","message":{"role":"toolResult","content":"`+strings.Repeat("x", 8<<20)+`"}}`+"\n"+
 			userLine(localTime(10, 0, 4))+"\n"+
 			assistantLine(localTime(10, 0, 5), "m1", "high", 5, 2, 0, 0, 0)+"\n")
 
@@ -410,7 +410,7 @@ func TestLookupSkipsMalformedLines(t *testing.T) {
 	if !ok {
 		t.Fatal("Lookup failed")
 	}
-	if info.TokensIn != 5 || info.Model != "m1" || !info.Approx {
+	if info.TokensIn != 5 || info.Model != "m1" || info.Approx {
 		t.Fatalf("info = %+v", info)
 	}
 	if got := p.BadLines(); got != 2 {
@@ -465,15 +465,16 @@ func TestSecondLookupReadsOnlyNewBytes(t *testing.T) {
 	if !ok {
 		t.Fatal("second Lookup failed")
 	}
-	if info.TokensIn != 150 {
-		t.Fatalf("second Lookup reread old bytes: %+v", info)
+	// The in-place edit changed the head, so the file is rescanned once.
+	if info.TokensIn != 1000049 {
+		t.Fatalf("second Lookup did not rescan the rewritten file: %+v", info)
 	}
 	if info.Turns != 3 {
 		t.Fatalf("Turns = %d, want 3", info.Turns)
 	}
 }
 
-func TestFirstLookupReadsOnlyTailWindow(t *testing.T) {
+func TestFirstLookupCountsTheWholeFile(t *testing.T) {
 	home := t.TempDir()
 	installStore(t, home)
 	path := filepath.Join(home, ".pi", "agent", "sessions", "--work-proj--", "2026-01-01T10-00-00-000Z_01abc.jsonl")
@@ -511,10 +512,10 @@ func TestFirstLookupReadsOnlyTailWindow(t *testing.T) {
 		Effort:    "high",
 		Turns:     1,
 		CtxPct:    1,
-		TokensIn:  5,
-		TokensOut: 2,
+		TokensIn:  1000004,
+		TokensOut: 3,
 		Cache:     1,
-		Approx:    true,
+		Approx:    false,
 	}
 	if info != want {
 		t.Fatalf("info = %+v, want %+v", info, want)

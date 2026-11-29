@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -21,13 +20,12 @@ import (
 	"github.com/nchandar/rex-agent-status/internal/harness/lines"
 	"github.com/nchandar/rex-agent-status/internal/harness/recent"
 	"github.com/nchandar/rex-agent-status/internal/harness/regular"
+	"github.com/nchandar/rex-agent-status/internal/harness/stream"
 	"github.com/nchandar/rex-agent-status/internal/model"
-	"github.com/nchandar/rex-agent-status/internal/obs"
 )
 
 const (
-	maxLine        = 1 << 20
-	tailWindow     = 256 << 10
+	maxLine        = 8 << 20
 	maxModelsStore = 4 << 20
 	execTimeout    = 2 * time.Second
 	// maxHeadFiles bounds how many session heads one scan may read.
@@ -41,7 +39,11 @@ const (
 	// sessions no lookup has touched since.
 	stateTTL = time.Hour
 	// maxStates bounds memory when many sessions are seen.
-	maxStates = 64
+	maxStates = 32
+	// scanBudget bounds one Lookup so a huge first scan resumes next refresh.
+	scanBudget = 200 * time.Millisecond
+	// maxScan freezes the counters of a session beyond this many bytes.
+	maxScan = 512 << 20
 )
 
 // Runner runs one read-only command and returns its stdout.
@@ -96,13 +98,10 @@ func init() {
 // Name identifies the adapter.
 func (p *Provider) Name() string { return "pi" }
 
-// sessionState is the running counter for one Pi session file. The offset
-// keeps each Lookup to the bytes appended since the last one.
+// sessionState is the running counter for one Pi session file. The stream
+// state keeps each Lookup to the bytes appended since the last one.
 type sessionState struct {
-	file     os.FileInfo
-	offset   int64
-	partial  bool
-	tail     bool
+	scan     stream.State
 	bad      int
 	turns    int
 	model    string
@@ -161,37 +160,50 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 		return info, true
 	}
 	path := j.path
+	fi, err := regular.Stat(path)
+	if err != nil {
+		return info, true
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	st := p.states[path]
+	if st == nil {
+		p.pruneStatesLocked()
+		st = &sessionState{}
+		p.states[path] = st
+	}
+	st.at = time.Now()
+	// An unchanged file costs no open and no read.
+	if st.scan.Stable(fi) && st.scan.Done() {
+		return p.info(st), true
+	}
 
 	f, err := regular.Open(path)
 	if err != nil {
 		return info, true
 	}
 	defer f.Close()
-	fi, err := f.Stat()
+	reset, err := st.scan.Prepare(f, fi)
 	if err != nil {
 		return info, true
 	}
-
-	// Open outside the mutex: a slow filesystem must not serialize lookups.
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	st := p.states[path]
-	if st == nil || !os.SameFile(st.file, fi) || fi.Size() < st.offset {
-		p.pruneStatesLocked()
-		st = &sessionState{file: fi}
-		if fi.Size() > tailWindow {
-			st.offset = fi.Size() - tailWindow
-			st.partial = true
-			st.tail = true
-		}
-		p.states[path] = st
+	if reset {
+		st.reset()
 	}
-	st.at = time.Now()
-	if err := p.consume(f, st, fi.Size()); err != nil {
+	if err := st.scan.Read(f, fi, stream.Limits{Budget: scanBudget, MaxScan: maxScan, MaxLine: maxLine, OnSkip: func() {
+		st.bad++
+	}}, st.apply); err != nil {
 		return info, true
 	}
+	return p.info(st), true
+}
 
+// info reports the counters seen so far. Tokens stay unknown until an
+// assistant message with usage appears.
+func (p *Provider) info(st *sessionState) harness.Info {
+	info := harness.Unknown()
 	info.Model = st.model
 	info.Effort = st.effort
 	info.Turns = st.turns
@@ -203,16 +215,29 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 			info.CtxPct = int((st.last*100 + w/2) / w)
 		}
 	}
-	// Only a truncated first read misses bytes; a cwd join alone is not a marker.
-	info.Approx = st.tail || st.bad > 0
-	return info, true
+	// A fully scanned session is exact; only a partial scan or the hard cap can
+	// have missed bytes.
+	info.Approx = !st.scan.Complete() || st.scan.Capped()
+	return info
 }
 
-// BadLines reports malformed session lines skipped so far, for diagnostics.
+// reset drops the counters a rewritten session no longer earns.
+func (st *sessionState) reset() {
+	st.bad, st.turns = 0, 0
+	st.model, st.effort, st.provider = "", "", ""
+	st.in, st.out, st.cache, st.last = 0, 0, 0, 0
+	st.hasUsage = false
+}
+
+// BadLines reports session lines skipped so far, for diagnostics.
 func (p *Provider) BadLines() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.bad
+	n := 0
+	for _, st := range p.states {
+		n += st.bad
+	}
+	return n
 }
 
 // Prune drops idle joins and session counters the app no longer needs.
@@ -467,62 +492,8 @@ func readModelsStore(path string) (map[string]int64, map[string]int64) {
 	return windows, byID
 }
 
-// consume reads complete lines from st.offset to size and advances the offset.
-func (p *Provider) consume(f *os.File, st *sessionState, size int64) error {
-	if st.offset >= size && !st.partial {
-		// Nothing new: skip the seek and the reader's 64 KB buffer.
-		return nil
-	}
-	if _, err := f.Seek(st.offset, io.SeekStart); err != nil {
-		return err
-	}
-	br := bufio.NewReaderSize(f, 64<<10)
-
-	if st.partial {
-		st.partial = false
-		atBoundary := false
-		if st.offset > 0 {
-			var prev [1]byte
-			if _, err := f.ReadAt(prev[:], st.offset-1); err == nil && prev[0] == '\n' {
-				atBoundary = true
-			}
-		}
-		if !atBoundary {
-			_, n, err := lines.Read(br, maxLine)
-			obs.HarnessBytes(n)
-			switch {
-			case errors.Is(err, lines.ErrTooLong):
-				st.offset += n
-				st.bad++
-				p.bad++
-			case err != nil:
-				st.offset = size
-				return nil
-			default:
-				st.offset += n
-			}
-		}
-	}
-
-	for st.offset < size {
-		line, n, err := lines.Read(br, maxLine)
-		obs.HarnessBytes(n)
-		if errors.Is(err, lines.ErrTooLong) {
-			st.offset += n
-			st.bad++
-			p.bad++
-			continue
-		}
-		if err != nil {
-			break
-		}
-		st.offset += n
-		p.apply(st, line)
-	}
-	return nil
-}
-
-func (p *Provider) apply(st *sessionState, line []byte) {
+// apply counts one complete session line.
+func (st *sessionState) apply(line []byte) {
 	line = bytes.TrimSpace(line)
 	if len(line) == 0 {
 		return
@@ -530,7 +501,6 @@ func (p *Provider) apply(st *sessionState, line []byte) {
 	var l sessionLine
 	if err := json.Unmarshal(line, &l); err != nil {
 		st.bad++
-		p.bad++
 		return
 	}
 	switch l.Type {

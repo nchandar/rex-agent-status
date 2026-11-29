@@ -6,8 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,15 +19,13 @@ import (
 	"github.com/nchandar/rex-agent-status/internal/harness/lines"
 	"github.com/nchandar/rex-agent-status/internal/harness/recent"
 	"github.com/nchandar/rex-agent-status/internal/harness/regular"
+	"github.com/nchandar/rex-agent-status/internal/harness/stream"
 	"github.com/nchandar/rex-agent-status/internal/model"
-	"github.com/nchandar/rex-agent-status/internal/obs"
 )
 
 const (
-	// maxLine caps one untrusted JSONL record.
-	maxLine = 1 << 20
-	// tailWindow bounds the first read of an already large rollout.
-	tailWindow = 256 << 10
+	// maxLine skips a hostile record over 8 MiB instead of buffering it.
+	maxLine = 8 << 20
 	// execTimeout keeps lsof and ps from stalling a UI poll.
 	execTimeout = 2 * time.Second
 	// negativeJoinTTL keeps a non-session codex process from paying for lsof on
@@ -43,7 +39,11 @@ const (
 	// sessions no lookup has touched since.
 	stateTTL = time.Hour
 	// maxStates bounds memory when many rollouts are seen.
-	maxStates = 64
+	maxStates = 32
+	// scanBudget bounds one Lookup so a huge first scan resumes next refresh.
+	scanBudget = 200 * time.Millisecond
+	// maxScan freezes the counters of a rollout beyond this many bytes.
+	maxScan = 512 << 20
 )
 
 // Runner runs one read-only command and returns its stdout.
@@ -56,7 +56,6 @@ type Provider struct {
 	mu     sync.Mutex
 	states map[string]*rolloutState
 	joins  *joins.Cache[rolloutJoin]
-	bad    int
 }
 
 type rolloutJoin struct {
@@ -93,13 +92,10 @@ func init() {
 // Name identifies the adapter.
 func (p *Provider) Name() string { return "codex" }
 
-// rolloutState is the running counter for one rollout file. The offset keeps
-// each Lookup to the bytes appended since the last one.
+// rolloutState is the running counter for one rollout file. The stream state
+// keeps each Lookup to the bytes appended since the last one.
 type rolloutState struct {
-	file     os.FileInfo
-	offset   int64
-	partial  bool
-	tail     bool
+	scan     stream.State
 	bad      int
 	turns    int
 	model    string
@@ -159,37 +155,51 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 	}
 
 	info := harness.Unknown()
-	f, err := regular.Open(path)
+	fi, err := regular.Stat(path)
 	if err != nil {
 		// The session is known even when its file is not readable yet.
 		return info, true
 	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return info, true
-	}
 
-	// Open outside the mutex: a slow filesystem must not serialize lookups.
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	st := p.states[path]
-	if st == nil || !os.SameFile(st.file, fi) || fi.Size() < st.offset {
+	if st == nil {
 		p.pruneStatesLocked()
-		st = &rolloutState{file: fi}
-		if fi.Size() > tailWindow {
-			st.offset = fi.Size() - tailWindow
-			st.partial = true
-			st.tail = true
-		}
+		st = &rolloutState{}
 		p.states[path] = st
 	}
 	st.at = time.Now()
-	if err := p.consume(f, st, fi.Size()); err != nil {
-		return info, true
+	// An unchanged file costs no open and no read.
+	if st.scan.Stable(fi) && st.scan.Done() {
+		return st.info(), true
 	}
 
+	f, err := regular.Open(path)
+	if err != nil {
+		return info, true
+	}
+	defer f.Close()
+	reset, err := st.scan.Prepare(f, fi)
+	if err != nil {
+		return info, true
+	}
+	if reset {
+		st.reset()
+	}
+	if err := st.scan.Read(f, fi, stream.Limits{Budget: scanBudget, MaxScan: maxScan, MaxLine: maxLine, OnSkip: func() {
+		st.bad++
+	}}, st.apply); err != nil {
+		return info, true
+	}
+	return st.info(), true
+}
+
+// info reports the counters seen so far. Codex token_count events carry
+// cumulative totals, so the last one read is the exact total.
+func (st *rolloutState) info() harness.Info {
+	info := harness.Unknown()
 	info.Model = st.model
 	info.Effort = st.effort
 	info.Turns = st.turns
@@ -201,16 +211,29 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 	if st.hasLast && st.window > 0 {
 		info.CtxPct = int((st.last*100 + st.window/2) / st.window)
 	}
-	// Only a truncated first read misses bytes; a cwd guess alone is not a marker.
-	info.Approx = st.tail || st.bad > 0
-	return info, true
+	// A fully scanned rollout is exact; only a partial scan or the hard cap can
+	// have missed bytes.
+	info.Approx = !st.scan.Complete() || st.scan.Capped()
+	return info
 }
 
-// BadLines reports malformed rollout lines skipped so far, for diagnostics.
+// reset drops the counters a rewritten rollout no longer earns.
+func (st *rolloutState) reset() {
+	st.bad, st.turns = 0, 0
+	st.model, st.effort = "", ""
+	st.in, st.out, st.cache, st.last, st.window = 0, 0, 0, 0, 0
+	st.hasUsage, st.hasLast = false, false
+}
+
+// BadLines reports rollout lines skipped so far, for diagnostics.
 func (p *Provider) BadLines() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.bad
+	n := 0
+	for _, st := range p.states {
+		n += st.bad
+	}
+	return n
 }
 
 // Prune drops idle joins and rollout counters the app no longer needs.
@@ -242,7 +265,7 @@ func (p *Provider) pruneStatesLocked() {
 }
 
 // rolloutPath prefers the file the process holds open, then falls back to a
-// cwd match near the process start, which is why that path is marked Approx.
+// cwd match near the process start.
 func (p *Provider) rolloutPath(pid int) string {
 	if j, ok := p.joins.Get(pid); ok {
 		return j.path
@@ -429,64 +452,8 @@ func lsofPaths(out []byte) []string {
 	return paths
 }
 
-// consume reads complete lines from st.offset to size and advances the offset.
-func (p *Provider) consume(f *os.File, st *rolloutState, size int64) error {
-	if st.offset >= size && !st.partial {
-		// Nothing new: skip the seek and the reader's 64 KB buffer.
-		return nil
-	}
-	if _, err := f.Seek(st.offset, io.SeekStart); err != nil {
-		return err
-	}
-	br := bufio.NewReaderSize(f, 64<<10)
-
-	if st.partial {
-		st.partial = false
-		atBoundary := false
-		if st.offset > 0 {
-			var prev [1]byte
-			if _, err := f.ReadAt(prev[:], st.offset-1); err == nil && prev[0] == '\n' {
-				atBoundary = true
-			}
-		}
-		if !atBoundary {
-			_, n, err := lines.Read(br, maxLine)
-			obs.HarnessBytes(n)
-			switch {
-			case errors.Is(err, lines.ErrTooLong):
-				st.offset += n
-				st.bad++
-				p.bad++
-			case err != nil:
-				// The tail starts mid-line and the file ends there: drop it.
-				st.offset = size
-				return nil
-			default:
-				st.offset += n
-			}
-		}
-	}
-
-	for st.offset < size {
-		line, n, err := lines.Read(br, maxLine)
-		obs.HarnessBytes(n)
-		if errors.Is(err, lines.ErrTooLong) {
-			st.offset += n
-			st.bad++
-			p.bad++
-			continue
-		}
-		if err != nil {
-			// An unterminated line stays unread until it is complete.
-			break
-		}
-		st.offset += n
-		p.apply(st, line)
-	}
-	return nil
-}
-
-func (p *Provider) apply(st *rolloutState, line []byte) {
+// apply counts one complete rollout line.
+func (st *rolloutState) apply(line []byte) {
 	line = bytes.TrimSpace(line)
 	if len(line) == 0 {
 		return
@@ -494,7 +461,6 @@ func (p *Provider) apply(st *rolloutState, line []byte) {
 	var l rolloutLine
 	if err := json.Unmarshal(line, &l); err != nil {
 		st.bad++
-		p.bad++
 		return
 	}
 	switch l.Type {
