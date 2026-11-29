@@ -78,7 +78,7 @@ func TestAPidHitWinsAndSkipsTheNamePath(t *testing.T) {
 	}
 	m := newNameModel(t, &fakeSource{}, lookup, byName)
 
-	m, cmd := update(t, m, snapshotMsg{Agents: []model.Agent{paneAgent()}})
+	_, cmd := update(t, m, snapshotMsg{Agents: []model.Agent{paneAgent()}})
 	enriched, ok := find[enrichMsg](drain(t, cmd))
 	if !ok || !enriched.OK {
 		t.Fatalf("pid enrichment = %+v", enriched)
@@ -99,7 +99,7 @@ func TestNamePathIsClaudeOnly(t *testing.T) {
 			m := newNameModel(t, &fakeSource{}, lookup, byName)
 			a := paneAgent()
 			a.Harness = harnessID
-			m, cmd := update(t, m, snapshotMsg{Agents: []model.Agent{a}})
+			_, cmd := update(t, m, snapshotMsg{Agents: []model.Agent{a}})
 			enriched, ok := find[enrichMsg](drain(t, cmd))
 			if !ok {
 				t.Fatal("non-claude row was not looked up")
@@ -120,7 +120,7 @@ func TestNamePathNeedsATitle(t *testing.T) {
 	m := newNameModel(t, &fakeSource{}, lookup, byName)
 	a := paneAgent()
 	a.Title = ""
-	m, cmd := update(t, m, snapshotMsg{Agents: []model.Agent{a}})
+	_, cmd := update(t, m, snapshotMsg{Agents: []model.Agent{a}})
 	enriched, _ := find[enrichMsg](drain(t, cmd))
 	if enriched.OK {
 		t.Fatal("a row without a title got usage")
@@ -141,7 +141,7 @@ func TestNameHitCachesLikeAPidHit(t *testing.T) {
 	enriched, _ := find[enrichMsg](drain(t, cmd))
 	m, _ = update(t, m, enriched)
 
-	m, cmd = update(t, m, snapshotMsg{Agents: agents})
+	_, cmd = update(t, m, snapshotMsg{Agents: agents})
 	if _, again := find[enrichMsg](drain(t, cmd)); again {
 		t.Fatal("an unchanged name hit was looked up again")
 	}
@@ -164,7 +164,7 @@ func TestNameMissCachesToo(t *testing.T) {
 	enriched, _ := find[enrichMsg](drain(t, cmd))
 	m, _ = update(t, m, enriched)
 
-	m, cmd = update(t, m, snapshotMsg{Agents: agents})
+	_, cmd = update(t, m, snapshotMsg{Agents: agents})
 	if _, again := find[enrichMsg](drain(t, cmd)); again {
 		t.Fatal("a cached name miss was looked up again")
 	}
@@ -177,7 +177,7 @@ func TestMissingNameLookupIsHarmless(t *testing.T) {
 	lookup := func(int) (harness.Info, bool) { return harness.Info{}, false }
 	m := newNameModel(t, &fakeSource{}, lookup, nil)
 
-	m, cmd := update(t, m, snapshotMsg{Agents: []model.Agent{paneAgent()}})
+	_, cmd := update(t, m, snapshotMsg{Agents: []model.Agent{paneAgent()}})
 	enriched, ok := find[enrichMsg](drain(t, cmd))
 	if !ok || enriched.OK {
 		t.Fatalf("nil LookupName = %+v", enriched)
