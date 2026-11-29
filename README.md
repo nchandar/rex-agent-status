@@ -14,7 +14,7 @@ Works with Claude Code, Codex, OpenCode, Pi, and any agent that reports status t
 
 ![Board of agents grouped by state, with detail and activity below](docs/assets/hero.png)
 
-## What you see
+## Overview
 
 | Part | Meaning |
 |---|---|
@@ -26,31 +26,79 @@ Works with Claude Code, Codex, OpenCode, Pi, and any agent that reports status t
 
 ## Install
 
-| Way | Install |
-|---|---|
-| GitHub Releases | Download `agent-status_<version>_<os>_<arch>.tar.gz` and `checksums.txt`, verify with `shasum -a 256 -c checksums.txt`, then put `agent-status` on your `PATH`. |
-| curl | `curl -fsSL https://raw.githubusercontent.com/nchandar/rex-agent-status/main/install.sh \| sh` |
-| Homebrew | `brew install nchandar/tap/agent-status` |
-| npm | `npm i -g @nchandar/agent-status`; also `bun add -g @nchandar/agent-status` and `pnpm add -g @nchandar/agent-status`. A thin launcher around the same native binary. |
-| Contribute | `git clone https://github.com/nchandar/rex-agent-status`, then `make build` and `make check`; see [CONTRIBUTING.md](CONTRIBUTING.md). |
+1. **Homebrew**
 
-Rows 1 to 4 work after the first tagged release. Go developers can still `go install github.com/nchandar/rex-agent-status/cmd/agent-status@latest`.
+   ```sh
+   brew install nchandar/tap/agent-status
+   ```
 
-Open the pane with `agent-status open --pane`; bind a key with [docs/rex-lua.md](docs/rex-lua.md). The Rex key binding needs the binary's absolute path.
+2. **curl script**
 
-## Use
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/nchandar/rex-agent-status/main/install.sh | sh
+   ```
+
+3. **npm**
+
+   A thin launcher around the same native binary.
+
+   ```sh
+   npm i -g @nchandar/agent-status
+   bun add -g @nchandar/agent-status
+   pnpm add -g @nchandar/agent-status
+   ```
+
+4. **GitHub Releases**
+
+   Set the version and platform, then download, verify and install.
+
+   ```sh
+   VERSION=v0.1.0 OS=darwin ARCH=arm64
+   base=https://github.com/nchandar/rex-agent-status/releases/download/$VERSION
+   file=agent-status_${VERSION}_${OS}_${ARCH}.tar.gz
+   curl -fsSLO "$base/$file"
+   curl -fsSLO "$base/checksums.txt"
+   shasum -a 256 -c checksums.txt --ignore-missing
+   tar -xzf "$file"
+   sudo install -m 0755 agent-status /usr/local/bin/agent-status
+   ```
+
+5. **From source**
+
+   Go 1.27 or newer, with setup and tests in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+   ```sh
+   git clone https://github.com/nchandar/rex-agent-status
+   cd rex-agent-status
+   make build
+   make check
+   ```
+
+Go developers can also run `go install github.com/nchandar/rex-agent-status/cmd/agent-status@latest`.
+
+Open the pane with `agent-status open --pane`. Bind a key with [docs/rex-lua.md](docs/rex-lua.md) using the binary's absolute path.
+
+## Usage
 
 | Do | How |
 |---|---|
-| Open, close, toggle | `agent-status open`, `agent-status close`, `agent-status toggle` |
-| Pane or tab | `open --pane` (default) or `open --tab` |
-| Select | click or tap a card, or `j` / `k` |
+| Open, close, toggle | start, stop or toggle the pane |
+| Pane or tab | open in a Rex pane (default) or a tab |
+| Select | click or tap a card, or press `j` / `k` |
 | Jump to the agent | double click it on desktop (blocked, working, done, any card), or press `enter`. The phone cannot jump yet |
 | Scope and filter | `a` all sessions, `f` state, `/` text |
 | Scroll | wheel, `PgUp` / `PgDn` |
 | Quit | `q` |
 
-## Looks
+```sh
+agent-status open
+agent-status close
+agent-status toggle
+agent-status open --pane
+agent-status open --tab
+```
+
+## Screenshots
 
 The layout follows the pane width and height.
 
@@ -64,7 +112,7 @@ The layout follows the pane width and height.
 
 <img src="docs/assets/how-it-works.svg" alt="Agents report status to Rex; agent-status reads it and draws the pane" width="100%">
 
-## Config
+## Configuration
 
 The file is `~/.config/rex-agent-status/config.toml`. Missing values use the defaults.
 List themes with `agent-status themes`.
@@ -85,7 +133,7 @@ List themes with `agent-status themes`.
 | Needs Rex | Runs inside [Rex](https://www.superlogical.com/rex/docs) and uses its `rex` command; it does not work in other terminals. |
 | OpenCode usage | Needs `sqlite3` on the Rex server's `PATH`; it runs with `-init /dev/null`, so `~/.sqliterc` is ignored. |
 | Something wrong? | Run `agent-status doctor --report`, then paste the block into the [bug report](.github/ISSUE_TEMPLATE/bug_report.yml). See [docs/debugging.md](docs/debugging.md) for logs and diagnostics. |
-| Tap on a phone | Not yet: a tap selects and expands the card, but the phone cannot jump. The phone needs its Rex connection to be up; otherwise it is view-only. |
+| Phone | A tap selects and expands a card. Jumping from a phone is not supported yet, and it needs the phone's Rex connection to be up. |
 
 ## Contributing
 
