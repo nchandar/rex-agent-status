@@ -670,11 +670,21 @@ func (m *Model) enrichCmd(a model.Agent) tea.Cmd {
 			}
 		}()
 		info, ok := lookup(key.pid)
-		if !ok && byName != nil {
-			info, ok = byName("claude", a.Title)
+		if byName != nil && (!ok || noUsage(info)) {
+			if named, namedOK := byName("claude", a.Title); namedOK {
+				info, ok = named, true
+			}
 		}
 		return enrichMsg{Key: key, Info: info, OK: ok}
 	}
+}
+
+// noUsage reports a hit that carries no measurement, such as a resumed Claude
+// session whose new transcript is an empty stub. The title path can still find
+// the transcript the session continues in.
+func noUsage(info harness.Info) bool {
+	return info.Turns == model.NA && info.CtxPct == model.NA && info.TokensIn == model.NA &&
+		info.TokensOut == model.NA && info.Cache == model.NA
 }
 
 func (m *Model) refreshWorking() tea.Cmd {

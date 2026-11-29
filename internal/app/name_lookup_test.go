@@ -88,6 +88,32 @@ func TestAPidHitWinsAndSkipsTheNamePath(t *testing.T) {
 	}
 }
 
+func TestAPidHitWithoutUsageFallsBackToTheName(t *testing.T) {
+	lookup := func(int) (harness.Info, bool) {
+		// A resumed Claude session can own a pid file whose transcript is an
+		// empty stub; the session's name still points at the real transcript.
+		return harness.Unknown(), true
+	}
+	nameCalls := 0
+	byName := func(string, string) (harness.Info, bool) {
+		nameCalls++
+		return harness.Info{Model: "sonnet", Turns: 2, CtxPct: 45, TokensIn: 38, TokensOut: 13232, Cache: 6991714, Approx: true}, true
+	}
+	m := newNameModel(t, &fakeSource{}, lookup, byName)
+
+	_, cmd := update(t, m, snapshotMsg{Agents: []model.Agent{paneAgent()}})
+	enriched, ok := find[enrichMsg](drain(t, cmd))
+	if !ok || !enriched.OK {
+		t.Fatalf("enrichment = %+v", enriched)
+	}
+	if got := enriched.Info; got.CtxPct != 45 || got.TokensIn != 38 || !got.Approx {
+		t.Fatalf("info = %+v, want the named transcript's counters", got)
+	}
+	if nameCalls != 1 {
+		t.Fatalf("name lookup ran %d times, want 1", nameCalls)
+	}
+}
+
 func TestNamePathIsClaudeOnly(t *testing.T) {
 	for name, harnessID := range map[string]string{"codex": "codex", "opencode": "opencode", "pi": "pi"} {
 		t.Run(name, func(t *testing.T) {
