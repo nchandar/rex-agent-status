@@ -14,7 +14,7 @@ Works with Claude Code, Codex, OpenCode, Pi, and any agent that reports status t
 
 ![Board of agents grouped by state, with detail and activity below](docs/assets/hero.png)
 
-## What you see
+## Overview
 
 | Part | Meaning |
 |---|---|
@@ -78,7 +78,7 @@ Go developers can also run `go install github.com/nchandar/rex-agent-status/cmd/
 
 Open the pane with `agent-status open --pane`. Bind a key with [docs/rex-lua.md](docs/rex-lua.md). The Rex key binding needs the binary's absolute path.
 
-## Use
+## Usage
 
 | Do | How |
 |---|---|
@@ -90,7 +90,7 @@ Open the pane with `agent-status open --pane`. Bind a key with [docs/rex-lua.md]
 | Scroll | wheel, `PgUp` / `PgDn` |
 | Quit | `q` |
 
-## Looks
+## Screenshots
 
 The layout follows the pane width and height.
 
@@ -104,7 +104,7 @@ The layout follows the pane width and height.
 
 <img src="docs/assets/how-it-works.svg" alt="Agents report status to Rex; agent-status reads it and draws the pane" width="100%">
 
-## Config
+## Configuration
 
 The file is `~/.config/rex-agent-status/config.toml`. Missing values use the defaults.
 List themes with `agent-status themes`.
