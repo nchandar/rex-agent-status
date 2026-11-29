@@ -56,7 +56,6 @@ type Provider struct {
 	mu     sync.Mutex
 	states map[string]*sessionState
 	joins  *joins.Cache[processJoin]
-	bad    int
 
 	ctxMu    sync.Mutex
 	ctxMod   time.Time
