@@ -211,7 +211,6 @@ func TestLookupReadsSessionUsage(t *testing.T) {
 		TokensIn:  150,
 		TokensOut: 30,
 		Cache:     35,
-		Approx:    true,
 	}
 	if info != want {
 		t.Fatalf("info = %+v, want %+v", info, want)
@@ -519,6 +518,49 @@ func TestFirstLookupReadsOnlyTailWindow(t *testing.T) {
 	}
 	if info != want {
 		t.Fatalf("info = %+v, want %+v", info, want)
+	}
+}
+
+func TestContextSkipsAZeroUsageLastTurn(t *testing.T) {
+	home := t.TempDir()
+	installStore(t, home)
+	writeSession(t, home, "--work-proj--/2026-01-01T10-00-00-000Z_01abc.jsonl",
+		sessionLine(localTime(9, 59, 59), "/work/proj"),
+		modelLine(localTime(10, 0, 0), "deepseek-v4.1-flash"),
+		userLine(localTime(10, 0, 1)),
+		assistantLine(localTime(10, 0, 2), "deepseek-v4.1-flash", "high", 1280, 475, 38656, 0, 207),
+		userLine(localTime(10, 0, 3)),
+		// An aborted turn writes a zero usage record after a real one.
+		assistantLine(localTime(10, 0, 4), "deepseek-v4.1-flash", "high", 0, 0, 0, 0, 0))
+	r := runner{cwd: "/work/proj", args: "pi", lstart: localStart(10, 0, 1)}
+
+	info, ok := pi.NewWithRunner(home, r.run).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.CtxPct != 4 {
+		t.Fatalf("CtxPct = %d, want 4 from 40411 of the model's 1M window", info.CtxPct)
+	}
+	if info.TokensIn != 1280 || info.TokensOut != 475 || info.Cache != 38656 {
+		t.Fatalf("counters = %+v", info)
+	}
+}
+
+func TestAllZeroUsageKeepsZeroContext(t *testing.T) {
+	home := t.TempDir()
+	installStore(t, home)
+	writeSession(t, home, "--work-proj--/2026-01-01T10-00-00-000Z_01abc.jsonl",
+		sessionLine(localTime(9, 59, 59), "/work/proj"),
+		modelLine(localTime(10, 0, 0), "deepseek-v4.1-flash"),
+		assistantLine(localTime(10, 0, 2), "deepseek-v4.1-flash", "high", 0, 0, 0, 0, 0))
+	r := runner{cwd: "/work/proj", args: "pi", lstart: localStart(10, 0, 1)}
+
+	info, ok := pi.NewWithRunner(home, r.run).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.CtxPct != 0 || info.TokensIn != 0 || info.Model != "deepseek-v4.1-flash" {
+		t.Fatalf("info = %+v, want a real zero turn", info)
 	}
 }
 

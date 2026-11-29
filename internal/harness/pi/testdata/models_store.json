@@ -2,9 +2,34 @@
   "openai": {
     "checkedAt": 1767261600000,
     "models": [
-      {"id": "gpt-5.5", "name": "GPT-5.5", "contextWindow": 1000, "maxTokens": 128},
-      {"id": "new-model", "name": "New", "contextWindow": 1000, "maxTokens": 128},
-      {"id": "other", "name": "Other", "contextWindow": 200}
+      {
+        "id": "gpt-5.5",
+        "name": "GPT-5.5",
+        "contextWindow": 1000,
+        "maxTokens": 128
+      },
+      {
+        "id": "new-model",
+        "name": "New",
+        "contextWindow": 1000,
+        "maxTokens": 128
+      },
+      {
+        "id": "other",
+        "name": "Other",
+        "contextWindow": 200
+      }
+    ]
+  },
+  "opencode-go": {
+    "checkedAt": 1767261600000,
+    "models": [
+      {
+        "id": "deepseek-v4.1-flash",
+        "name": "DeepSeek V4.1 Flash",
+        "contextWindow": 1000000,
+        "maxTokens": 128000
+      }
     ]
   }
 }

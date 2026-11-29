@@ -102,6 +102,8 @@ type sessionState struct {
 	file     os.FileInfo
 	offset   int64
 	partial  bool
+	tail     bool
+	bad      int
 	turns    int
 	model    string
 	effort   string
@@ -181,6 +183,7 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 		if fi.Size() > tailWindow {
 			st.offset = fi.Size() - tailWindow
 			st.partial = true
+			st.tail = true
 		}
 		p.states[path] = st
 	}
@@ -200,8 +203,8 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 			info.CtxPct = int((st.last*100 + w/2) / w)
 		}
 	}
-	// The cwd join is a heuristic, so counters are always marked Approx.
-	info.Approx = true
+	// Only a truncated first read misses bytes; a cwd join alone is not a marker.
+	info.Approx = st.tail || st.bad > 0
 	return info, true
 }
 
@@ -490,6 +493,7 @@ func (p *Provider) consume(f *os.File, st *sessionState, size int64) error {
 			switch {
 			case errors.Is(err, lines.ErrTooLong):
 				st.offset += n
+				st.bad++
 				p.bad++
 			case err != nil:
 				st.offset = size
@@ -505,6 +509,7 @@ func (p *Provider) consume(f *os.File, st *sessionState, size int64) error {
 		obs.HarnessBytes(n)
 		if errors.Is(err, lines.ErrTooLong) {
 			st.offset += n
+			st.bad++
 			p.bad++
 			continue
 		}
@@ -524,6 +529,7 @@ func (p *Provider) apply(st *sessionState, line []byte) {
 	}
 	var l sessionLine
 	if err := json.Unmarshal(line, &l); err != nil {
+		st.bad++
 		p.bad++
 		return
 	}
@@ -557,7 +563,9 @@ func (p *Provider) apply(st *sessionState, line []byte) {
 				st.in += u.Input
 				st.out += u.Output
 				st.cache += u.CacheRead + u.CacheWrite
-				st.last = u.TotalTokens
+				if u.TotalTokens > 0 {
+					st.last = u.TotalTokens
+				}
 				st.hasUsage = true
 			}
 		}
