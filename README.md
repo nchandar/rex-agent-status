@@ -26,17 +26,57 @@ Works with Claude Code, Codex, OpenCode, Pi, and any agent that reports status t
 
 ## Install
 
-| Way | Install |
-|---|---|
-| GitHub Releases | Download `agent-status_<version>_<os>_<arch>.tar.gz` and `checksums.txt`, verify with `shasum -a 256 -c checksums.txt`, then put `agent-status` on your `PATH`. |
-| curl | `curl -fsSL https://raw.githubusercontent.com/nchandar/rex-agent-status/main/install.sh \| sh` |
-| Homebrew | `brew install nchandar/tap/agent-status` |
-| npm | `npm i -g @nchandar/agent-status`; also `bun add -g @nchandar/agent-status` and `pnpm add -g @nchandar/agent-status`. A thin launcher around the same native binary. |
-| Contribute | `git clone https://github.com/nchandar/rex-agent-status`, then `make build` and `make check`; see [CONTRIBUTING.md](CONTRIBUTING.md). |
+1. **Homebrew**
+
+   ```sh
+   brew install nchandar/tap/agent-status
+   ```
+
+2. **curl script**
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/nchandar/rex-agent-status/main/install.sh | sh
+   ```
+
+3. **npm**
+
+   A thin launcher around the same native binary.
+
+   ```sh
+   npm i -g @nchandar/agent-status
+   bun add -g @nchandar/agent-status
+   pnpm add -g @nchandar/agent-status
+   ```
+
+4. **GitHub Releases**
+
+   Set the version and platform, then download, verify and install.
+
+   ```sh
+   VERSION=v0.1.0 OS=darwin ARCH=arm64
+   base=https://github.com/nchandar/rex-agent-status/releases/download/$VERSION
+   file=agent-status_${VERSION}_${OS}_${ARCH}.tar.gz
+   curl -fsSLO "$base/$file"
+   curl -fsSLO "$base/checksums.txt"
+   shasum -a 256 -c checksums.txt --ignore-missing
+   tar -xzf "$file"
+   sudo install -m 0755 agent-status /usr/local/bin/agent-status
+   ```
+
+5. **From source**
+
+   Go 1.27 or newer, with setup and tests in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+   ```sh
+   git clone https://github.com/nchandar/rex-agent-status
+   cd rex-agent-status
+   make build
+   make check
+   ```
 
 Rows 1 to 4 work after the first tagged release. Go developers can still `go install github.com/nchandar/rex-agent-status/cmd/agent-status@latest`.
 
-Open the pane with `agent-status open --pane`; bind a key with [docs/rex-lua.md](docs/rex-lua.md). The Rex key binding needs the binary's absolute path.
+Open the pane with `agent-status open --pane`. Bind a key with [docs/rex-lua.md](docs/rex-lua.md). The Rex key binding needs the binary's absolute path.
 
 ## Use
 
