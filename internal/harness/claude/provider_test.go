@@ -2,6 +2,7 @@ package claude_test
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,7 +22,7 @@ const (
 )
 
 // writeFile puts untrusted fixture bytes under the temp home only.
-func writeFile(t *testing.T, home, rel string, data []byte) {
+func writeFile(t testing.TB, home, rel string, data []byte) {
 	t.Helper()
 	path := filepath.Join(home, ".claude", rel)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -33,7 +34,7 @@ func writeFile(t *testing.T, home, rel string, data []byte) {
 }
 
 // install copies a fixture into a temp home so no test touches ~/.claude.
-func install(t *testing.T, home, src, dst string) {
+func install(t testing.TB, home, src, dst string) {
 	t.Helper()
 	b, err := os.ReadFile(src)
 	if err != nil {
@@ -42,7 +43,7 @@ func install(t *testing.T, home, src, dst string) {
 	writeFile(t, home, dst, b)
 }
 
-func newProvider(t *testing.T) (*claude.Provider, string) {
+func newProvider(t testing.TB) (*claude.Provider, string) {
 	t.Helper()
 	home := t.TempDir()
 	install(t, home, "testdata/session.json", "sessions/4242.json")
@@ -185,8 +186,8 @@ func TestLookupSkipsOversizedLines(t *testing.T) {
 	}
 
 	appendFile(t, transcriptFile(home),
-		padLine(t, 1<<20)+
-			padLine(t, 1<<20+2)+
+		padLine(t, 8<<20)+
+			padLine(t, 8<<20+2)+
 			`{"type":"user","message":{"role":"user","content":"hi"}}`+"\n"+
 			`{"type":"assistant","message":{"id":"m","model":"m","usage":{"input_tokens":3}}}`+"\n")
 
@@ -245,15 +246,17 @@ func TestSecondLookupReadsOnlyNewBytes(t *testing.T) {
 	if !ok {
 		t.Fatal("second Lookup failed")
 	}
-	if info.TokensIn != 107 || info.TokensOut != 23 {
-		t.Fatalf("second Lookup reread old bytes: %+v", info)
+	// The in-place edit changed the head, so the file is rescanned once and the
+	// new value is exact.
+	if info.TokensIn != 1006 || info.TokensOut != 23 {
+		t.Fatalf("second Lookup did not rescan the rewritten file: %+v", info)
 	}
 	if info.Turns != 3 {
 		t.Fatalf("Turns = %d, want 3", info.Turns)
 	}
 }
 
-func TestFirstLookupReadsOnlyTailWindow(t *testing.T) {
+func TestFirstLookupCountsTheWholeTranscript(t *testing.T) {
 	p, home := newProvider(t)
 	path := transcriptFile(home)
 
@@ -284,10 +287,10 @@ func TestFirstLookupReadsOnlyTailWindow(t *testing.T) {
 		Model:     "new-model",
 		Turns:     1,
 		CtxPct:    0,
-		TokensIn:  5,
+		TokensIn:  1000004,
 		TokensOut: 0,
 		Cache:     0,
-		Approx:    true,
+		Approx:    false,
 	}
 	if info != want {
 		t.Fatalf("info = %+v, want %+v", info, want)
@@ -322,7 +325,7 @@ func TestFirstLookupStartsOnLineBoundary(t *testing.T) {
 	if !ok {
 		t.Fatal("Lookup failed")
 	}
-	if info.TokensIn != 18 || info.Turns != 1 || info.Model != "boundary-model-2" || !info.Approx {
+	if info.TokensIn != 18 || info.Turns != 1 || info.Model != "boundary-model-2" || info.Approx {
 		t.Fatalf("info = %+v", info)
 	}
 }
@@ -342,7 +345,7 @@ func TestLookupSkipsMalformedLines(t *testing.T) {
 	if !ok {
 		t.Fatal("Lookup failed")
 	}
-	if info.TokensIn != 15 || info.TokensOut != 3 || info.Model != "m2" || !info.Approx {
+	if info.TokensIn != 15 || info.TokensOut != 3 || info.Model != "m2" || info.Approx {
 		t.Fatalf("info = %+v", info)
 	}
 	if got := p.BadLines(); got != 2 {
@@ -562,5 +565,138 @@ func TestLookupResetsOnTruncation(t *testing.T) {
 	}
 	if info.Model != "fresh-model" || info.Turns != 1 || info.TokensIn != 42 {
 		t.Fatalf("stale offsets after truncation: %+v", info)
+	}
+}
+
+// A transcript over the old 256 KB window is counted from byte zero.
+func TestBigTranscriptCountsTheWholeFile(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, "testdata/session.json", "sessions/4242.json")
+	var b strings.Builder
+	b.WriteString(`{"type":"user","message":{"role":"user","content":"first prompt"}}` + "\n")
+	for i := 0; i < 400; i++ {
+		b.WriteString(padLine(t, 900))
+	}
+	b.WriteString(`{"type":"assistant","message":{"id":"m1","model":"big-model","usage":{"input_tokens":10}}}` + "\n")
+	// The same message id on a second content block must count once.
+	b.WriteString(`{"type":"assistant","message":{"id":"m1","model":"big-model","usage":{"input_tokens":999}}}` + "\n")
+	b.WriteString(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}` + "\n")
+	b.WriteString(`{"type":"assistant","message":{"id":"m2","model":"big-model","usage":{"input_tokens":5,"output_tokens":3,"cache_read_input_tokens":7}}}` + "\n")
+	writeFile(t, home, "projects/-work-proj/"+sessionID+".jsonl", []byte(b.String()))
+	fi, err := os.Stat(transcriptFile(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() < 256<<10 {
+		t.Fatalf("fixture is %d bytes, want over the old tail window", fi.Size())
+	}
+
+	info, ok := claude.New(home).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.Turns != 1 || info.TokensIn != 15 || info.TokensOut != 3 || info.Cache != 7 {
+		t.Fatalf("info = %+v, want the exact totals over the whole file", info)
+	}
+	if info.Model != "big-model" || info.CtxPct != 0 || info.Approx {
+		t.Fatalf("info = %+v, want model, context and an exact scan", info)
+	}
+}
+
+// A later lookup adds only the appended bytes.
+func TestAppendCountsOnlyNewBytes(t *testing.T) {
+	p, home := newProvider(t)
+	first, ok := p.Lookup(pid)
+	if !ok {
+		t.Fatal("first Lookup failed")
+	}
+	appendFile(t, transcriptFile(home),
+		`{"type":"user","message":{"role":"user","content":"third"}}`+"\n"+
+			`{"type":"assistant","message":{"id":"new","model":"claude-opus-4-1","usage":{"input_tokens":5,"output_tokens":1}}}`+"\n")
+	second, ok := p.Lookup(pid)
+	if !ok {
+		t.Fatal("second Lookup failed")
+	}
+	if second.TokensIn != first.TokensIn+5 || second.TokensOut != first.TokensOut+1 || second.Turns != first.Turns+1 {
+		t.Fatalf("second = %+v, first = %+v, want only the appended bytes", second, first)
+	}
+	if second.Approx {
+		t.Fatal("a fully read append must stay exact")
+	}
+}
+
+// The first prompt of a new session sits before the old tail window; it still
+// counts as a turn.
+func TestFirstPromptOutsideTheOldTailIsATurn(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, "testdata/session.json", "sessions/4242.json")
+	var b strings.Builder
+	b.WriteString(`{"type":"user","message":{"role":"user","content":"hello"}}` + "\n")
+	for i := 0; i < 500; i++ {
+		b.WriteString(padLine(t, 800))
+	}
+	b.WriteString(`{"type":"assistant","message":{"id":"a","model":"m","usage":{"input_tokens":2}}}` + "\n")
+	writeFile(t, home, "projects/-work-proj/"+sessionID+".jsonl", []byte(b.String()))
+	info, ok := claude.New(home).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.Turns != 1 {
+		t.Fatalf("Turns = %d, want the first prompt counted", info.Turns)
+	}
+}
+
+func BenchmarkLookup33MB(b *testing.B) {
+	home := b.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".claude", "sessions"), 0o755); err != nil {
+		b.Fatal(err)
+	}
+	session, err := os.ReadFile("testdata/session.json")
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".claude", "sessions", "4242.json"), session, 0o644); err != nil {
+		b.Fatal(err)
+	}
+	dir := filepath.Join(home, ".claude", "projects", "-work-proj")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		b.Fatal(err)
+	}
+	path := filepath.Join(dir, sessionID+".jsonl")
+	b.StopTimer()
+	f, err := os.Create(path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	line := `{"type":"assistant","message":{"id":"%d","model":"claude-sonnet-5-5","usage":{"input_tokens":3,"output_tokens":2,"cache_read_input_tokens":7}}}` + "\n"
+	for i := 0; i < 220000; i++ {
+		if _, err := fmt.Fprintf(f, line, i); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if err := f.Close(); err != nil {
+		b.Fatal(err)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Size() < 30<<20 {
+		b.Fatalf("fixture size = %v, err = %v, want over 30 MB", fi.Size(), err)
+	}
+	b.StartTimer()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		p := claude.New(home)
+		if _, ok := p.Lookup(pid); !ok {
+			b.Fatal("Lookup failed")
+		}
+	}
+}
+
+func BenchmarkLookupNoChange(b *testing.B) {
+	p, _ := newProvider(b)
+	if _, ok := p.Lookup(pid); !ok {
+		b.Fatal("warm-up Lookup failed")
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		p.Lookup(pid)
 	}
 }

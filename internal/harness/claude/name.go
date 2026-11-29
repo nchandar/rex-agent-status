@@ -37,9 +37,8 @@ func (p *Provider) LookupName(name string) (harness.Info, bool) {
 	if !ok {
 		return harness.Info{}, false
 	}
-	// The name link is weaker than a pid walk, so the counters are approximate
-	// even when the tail read itself was complete.
-	info.Approx = true
+	// The name link can pick the wrong session, but the counters it reports are
+	// exact for the file it picked; only an unfinished scan marks them.
 	return info, true
 }
 

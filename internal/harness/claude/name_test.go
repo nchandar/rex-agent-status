@@ -43,8 +43,8 @@ func TestLookupNameFindsTheOneLiveSession(t *testing.T) {
 	if info.Model != "name-model" || info.TokensIn != 12 || info.TokensOut != 3 || info.Cache != 40 {
 		t.Fatalf("info = %+v, want the transcript's counters", info)
 	}
-	if !info.Approx {
-		t.Fatal("a name match must report approximate counters")
+	if info.Approx {
+		t.Fatal("a fully scanned name match must stay exact")
 	}
 }
 
@@ -249,7 +249,7 @@ func TestLookupNameNeedsAReadableTranscript(t *testing.T) {
 	if !ok {
 		t.Fatal("a known session with a missing transcript must still be recognized")
 	}
-	if info.Turns != -1 || info.TokensIn != -1 || !info.Approx {
-		t.Fatalf("info = %+v, want unknown counters marked approximate", info)
+	if info.Turns != -1 || info.TokensIn != -1 || info.Approx {
+		t.Fatalf("info = %+v, want unknown counters", info)
 	}
 }

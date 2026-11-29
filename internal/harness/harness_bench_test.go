@@ -129,6 +129,7 @@ func BenchmarkClaudeLookup(b *testing.B) {
 	b.Run("warm-append-one-line", func(b *testing.B) {
 		p := claude.New(home)
 		p.Lookup(benchPID)
+		b.ResetTimer()
 		f, err := os.OpenFile(transcript, os.O_APPEND|os.O_WRONLY, 0)
 		if err != nil {
 			b.Fatal(err)
@@ -144,6 +145,7 @@ func BenchmarkClaudeLookup(b *testing.B) {
 		p := claude.New(home)
 		p.Lookup(benchPID)
 		b.ReportAllocs()
+		b.ResetTimer()
 		for range b.N {
 			p.Lookup(benchPID)
 		}
@@ -237,6 +239,7 @@ func BenchmarkCodexLookup(b *testing.B) {
 			s.ps.Store(0)
 			s.lsof.Store(0)
 			b.ReportAllocs()
+			b.ResetTimer()
 			for range b.N {
 				p.Lookup(benchPID)
 			}

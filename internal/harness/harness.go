@@ -36,7 +36,7 @@ type Info struct {
 	TokensIn  int64
 	TokensOut int64
 	Cache     int64
-	Approx    bool // counters may miss bytes outside the read window
+	Approx    bool // the scan is incomplete or capped, so counters may grow
 }
 
 // Provider maps a foreground pid to the agent session behind it.

@@ -5,7 +5,6 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,29 +14,27 @@ import (
 	"time"
 
 	"github.com/nchandar/rex-agent-status/internal/harness"
-	"github.com/nchandar/rex-agent-status/internal/harness/lines"
 	"github.com/nchandar/rex-agent-status/internal/harness/regular"
+	"github.com/nchandar/rex-agent-status/internal/harness/stream"
 	"github.com/nchandar/rex-agent-status/internal/model"
-	"github.com/nchandar/rex-agent-status/internal/obs"
 )
 
 const (
 	// maxSessionFile caps the untrusted pid file read.
 	maxSessionFile = 64 << 10
-	// tailWindow bounds the first read of an already large transcript.
-	tailWindow = 256 << 10
-	// maxSeenIDs bounds per-transcript dedupe; Claude repeats a message's id
-	// only on adjacent content-block lines.
-	maxSeenIDs = 256
-	// maxLine caps one untrusted transcript record.
-	maxLine = 1 << 20
+	// maxLine skips a hostile record over 8 MiB instead of buffering it.
+	maxLine = 8 << 20
+	// scanBudget bounds one Lookup so a huge first scan resumes next refresh.
+	scanBudget = 200 * time.Millisecond
+	// maxScan freezes the counters of a transcript beyond this many bytes.
+	maxScan = 512 << 20
 	// maxContinuations bounds a continued-in chain before it could loop.
 	maxContinuations = 4
 	// stateTTL keeps a transcript counter warm for a long session but drops
 	// sessions no lookup has touched since.
 	stateTTL = time.Hour
 	// maxStates bounds memory when many transcripts are seen.
-	maxStates = 64
+	maxStates = 32
 )
 
 type continuedEntry struct {
@@ -50,7 +47,6 @@ type Provider struct {
 	home   string
 	mu     sync.Mutex
 	states map[string]*transcriptState
-	bad    int
 
 	contMu sync.Mutex
 	cont   map[string]continuedEntry
@@ -70,25 +66,20 @@ func init() {
 	harness.Register(New(home))
 }
 
-// transcriptState is the running counter for one transcript file. The offset
-// keeps each Lookup to the bytes appended since the last one.
+// transcriptState is the running counter for one transcript file. The stream
+// state keeps each Lookup to the bytes appended since the last one.
 type transcriptState struct {
-	file        os.FileInfo
-	offset      int64
-	skipPartial bool
-	tail        bool
-	bad         int
-	turns       int
-	in          int64
-	out         int64
-	cache       int64
-	model       string
-	ctx         int64
-	hasCtx      bool
-	hasUsage    bool
-	seen        map[string]struct{}
-	seenOrder   []string
-	at          time.Time
+	scan     stream.State
+	bad      int
+	turns    int
+	in       int64
+	out      int64
+	cache    int64
+	model    string
+	ctx      int64
+	hasCtx   bool
+	hasUsage bool
+	at       time.Time
 }
 
 // Name identifies the adapter.
@@ -146,44 +137,56 @@ func sessionShape(sf sessionFile) bool {
 func (p *Provider) usage(sf sessionFile) (harness.Info, bool) {
 	info := harness.Unknown()
 
-	path := transcriptPath(p.home, sf.Cwd, sf.SessionID)
-	path = p.continuedPath(path)
-	f, err := regular.Open(path)
-	if err != nil {
+	path, fi := p.continuedPath(transcriptPath(p.home, sf.Cwd, sf.SessionID))
+	if fi == nil {
 		// The session is known even when its transcript is not readable yet.
 		return info, true
 	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return info, true
-	}
 
-	// Open outside the mutex: a slow filesystem must not serialize lookups.
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	st := p.states[path]
-	if st == nil || !os.SameFile(st.file, fi) || fi.Size() < st.offset {
+	if st == nil {
 		p.pruneStatesLocked()
-		st = &transcriptState{file: fi}
-		if fi.Size() > tailWindow {
-			st.offset = fi.Size() - tailWindow
-			st.skipPartial = true
-			st.tail = true
-		}
+		st = &transcriptState{}
 		p.states[path] = st
 	}
 	st.at = time.Now()
-	if err := p.consume(f, st, fi.Size()); err != nil {
-		return info, true
-	}
-	if !st.hasUsage {
-		// A session file can exist before its first reply; zeros are not a
-		// measurement, so keep every counter unknown.
-		return info, true
+	// An unchanged file costs no open and no read.
+	if st.scan.Stable(fi) && st.scan.Done() {
+		return st.info(), true
 	}
 
+	f, err := regular.Open(path)
+	if err != nil {
+		return info, true
+	}
+	defer f.Close()
+	// Open and the head check stay outside the read lock only if the identity
+	// changed; the worker is the only caller, so holding it is short.
+	reset, err := st.scan.Prepare(f, fi)
+	if err != nil {
+		return info, true
+	}
+	if reset {
+		st.reset()
+	}
+	if err := st.scan.Read(f, fi, stream.Limits{Budget: scanBudget, MaxScan: maxScan, MaxLine: maxLine, OnSkip: func() {
+		st.bad++
+	}}, st.apply); err != nil {
+		return info, true
+	}
+	return st.info(), true
+}
+
+// info reports the counters seen so far, with every field unknown until the
+// first assistant message.
+func (st *transcriptState) info() harness.Info {
+	info := harness.Unknown()
+	if !st.hasUsage {
+		return info
+	}
 	info.Model = st.model
 	info.Turns = st.turns
 	info.TokensIn = st.in
@@ -192,16 +195,29 @@ func (p *Provider) usage(sf sessionFile) (harness.Info, bool) {
 	if st.hasCtx {
 		info.CtxPct = contextPct(st.ctx, contextWindow(st.model))
 	}
-	// The marker means bytes were missed, not that a context percentage exists.
-	info.Approx = st.tail || st.bad > 0
-	return info, true
+	// A fully scanned transcript is exact; only a partial scan or the hard cap
+	// can have missed bytes.
+	info.Approx = !st.scan.Complete() || st.scan.Capped()
+	return info
 }
 
-// BadLines reports malformed transcript lines skipped so far, for diagnostics.
+// reset drops the counters a rewritten transcript no longer earns.
+func (st *transcriptState) reset() {
+	st.bad, st.turns = 0, 0
+	st.in, st.out, st.cache = 0, 0, 0
+	st.model, st.ctx = "", 0
+	st.hasCtx, st.hasUsage = false, false
+}
+
+// BadLines reports transcript lines skipped so far, for diagnostics.
 func (p *Provider) BadLines() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.bad
+	n := 0
+	for _, st := range p.states {
+		n += st.bad
+	}
+	return n
 }
 
 // Prune drops transcript counters that have gone idle.
@@ -231,64 +247,9 @@ func (p *Provider) pruneStatesLocked() {
 	}
 }
 
-// consume reads complete lines from st.offset to size and advances the offset.
-func (p *Provider) consume(f *os.File, st *transcriptState, size int64) error {
-	if st.offset >= size && !st.skipPartial {
-		// Nothing new: skip the seek and the reader's 64 KB buffer.
-		return nil
-	}
-	if _, err := f.Seek(st.offset, io.SeekStart); err != nil {
-		return err
-	}
-	br := bufio.NewReaderSize(f, 64<<10)
-
-	if st.skipPartial {
-		st.skipPartial = false
-		atBoundary := false
-		if st.offset > 0 {
-			var prev [1]byte
-			if _, err := f.ReadAt(prev[:], st.offset-1); err == nil && prev[0] == '\n' {
-				atBoundary = true
-			}
-		}
-		if !atBoundary {
-			_, n, err := lines.Read(br, maxLine)
-			obs.HarnessBytes(n)
-			switch {
-			case errors.Is(err, lines.ErrTooLong):
-				st.offset += n
-				st.bad++
-				p.bad++
-			case err != nil:
-				// The tail starts mid-line and the file ends there: drop it.
-				st.offset = size
-				return nil
-			default:
-				st.offset += n
-			}
-		}
-	}
-
-	for st.offset < size {
-		line, n, err := lines.Read(br, maxLine)
-		obs.HarnessBytes(n)
-		if errors.Is(err, lines.ErrTooLong) {
-			st.offset += n
-			st.bad++
-			p.bad++
-			continue
-		}
-		if err != nil {
-			// An unterminated line stays unread until it is complete.
-			break
-		}
-		st.offset += n
-		p.apply(st, line)
-	}
-	return nil
-}
-
-func (p *Provider) apply(st *transcriptState, line []byte) {
+// apply counts one complete transcript line. Claude writes the same assistant
+// message on several content-block lines, so its usage counts once per id.
+func (st *transcriptState) apply(line []byte) {
 	line = bytes.TrimSpace(line)
 	if len(line) == 0 {
 		return
@@ -296,7 +257,6 @@ func (p *Provider) apply(st *transcriptState, line []byte) {
 	var l transcriptLine
 	if err := json.Unmarshal(line, &l); err != nil {
 		st.bad++
-		p.bad++
 		return
 	}
 	switch l.Type {
@@ -305,7 +265,7 @@ func (p *Provider) apply(st *transcriptState, line []byte) {
 			st.turns++
 		}
 	case "assistant":
-		if st.seenMessage(l.Message.ID) {
+		if st.scan.Seen(l.Message.ID) {
 			return
 		}
 		if m := model.Sanitize(l.Message.Model); m != "" {
@@ -318,26 +278,6 @@ func (p *Provider) apply(st *transcriptState, line []byte) {
 		st.hasCtx = true
 		st.hasUsage = true
 	}
-}
-
-// seenMessage reports whether id was already counted and remembers it.
-func (st *transcriptState) seenMessage(id string) bool {
-	if id == "" {
-		return false
-	}
-	if st.seen == nil {
-		st.seen = make(map[string]struct{})
-	}
-	if _, ok := st.seen[id]; ok {
-		return true
-	}
-	st.seen[id] = struct{}{}
-	st.seenOrder = append(st.seenOrder, id)
-	if len(st.seenOrder) > maxSeenIDs {
-		delete(st.seen, st.seenOrder[0])
-		st.seenOrder = st.seenOrder[1:]
-	}
-	return false
 }
 
 // countsAsTurn keeps tool results out of the prompt count; a string prompt or
@@ -384,29 +324,32 @@ func transcriptPath(home, cwd, sessionID string) string {
 
 // continuedPath follows a continued-in stub. Claude keeps the pid file on the
 // old session id, so a resumed session's usage lives in the next transcript.
-// Only small files are scanned; a real transcript is never held up by this.
-func (p *Provider) continuedPath(path string) string {
+// Only small files are scanned; a real transcript is never held up by this. It
+// returns the stat of the final file so a refresh costs one stat, not two.
+func (p *Provider) continuedPath(path string) (string, os.FileInfo) {
 	seen := map[string]bool{}
-	for hop := 0; hop < maxContinuations; hop++ {
+	var fi os.FileInfo
+	for hop := 0; hop <= maxContinuations; hop++ {
 		if seen[path] {
-			return path
+			return path, fi
 		}
 		seen[path] = true
-		fi, err := regular.Stat(path)
-		if err != nil || fi.Size() > maxSessionFile {
-			return path
+		var err error
+		fi, err = regular.Stat(path)
+		if err != nil || fi.Size() > maxSessionFile || hop == maxContinuations {
+			return path, fi
 		}
 		id, ok := p.continuedTarget(path, fi)
 		if !ok {
-			return path
+			return path, fi
 		}
 		next := filepath.Join(filepath.Dir(path), id+".jsonl")
 		if _, err := regular.Stat(next); err != nil {
-			return path
+			return path, fi
 		}
 		path = next
 	}
-	return path
+	return path, fi
 }
 
 // continuedTarget memoizes the pointer per file state, so an unchanged poll
