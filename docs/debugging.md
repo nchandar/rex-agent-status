@@ -66,6 +66,18 @@ the log still keeps only the error class. `agent-status logs`, `logs --follow`
 and doctor sanitize on read too: any same-user process can append to the file,
 so control bytes already in it are stripped before they reach the terminal.
 
+## Usage under a multiplexer or a background session
+
+Claude usage normally comes from walking down from the pane's foreground pid to
+a `~/.claude/sessions/<pid>.json` file. Under a multiplexer such as herdr or
+tmux, or for a session Claude runs in the background, the Claude process is not
+a descendant of the pane, so the pid walk misses and the row would show no
+usage. The pane then looks for the one live Claude session whose `name` equals
+the pane title, checks that the pid is alive and that the recorded process start
+agrees, and reads that transcript. The counters are marked approximate because
+the title link is weaker than a pid walk. If two live sessions share a name, the
+row shows nothing rather than guessing; rename one tab or the session in Claude.
+
 ## Dev mode
 
 The pane has two modes. Production is the default: it draws no diagnostics, and
