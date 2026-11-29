@@ -74,9 +74,17 @@ tmux, or for a session Claude runs in the background, the Claude process is not
 a descendant of the pane, so the pid walk misses and the row would show no
 usage. The pane then looks for the one live Claude session whose `name` equals
 the pane title, checks that the pid is alive and that the recorded process start
-agrees, and reads that transcript. The counters are marked approximate because
-the title link is weaker than a pid walk. If two live sessions share a name, the
-row shows nothing rather than guessing; rename one tab or the session in Claude.
+agrees, and reads that transcript. The same name match runs when the pid's own
+session exists but is an empty stub, as after a resume whose continuation file
+is missing. The counters are marked approximate because the title link is
+weaker than a pid walk. If two live sessions share a name, the row shows nothing
+rather than guessing; rename one tab or the session in Claude.
+
+Codex, OpenCode and Pi tie a process to a session by cwd and process start time,
+not by a name the pane can see. Under a multiplexer or a background session they
+keep the agent's state but show no usage. The `~` marker means the read started
+inside a large transcript and missed earlier bytes; it is not added just because
+the pid-to-session join was a guess.
 
 ## Dev mode
 
