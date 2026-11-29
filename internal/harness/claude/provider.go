@@ -99,6 +99,8 @@ type sessionFile struct {
 	PID       int    `json:"pid"`
 	SessionID string `json:"sessionId"`
 	Cwd       string `json:"cwd"`
+	Name      string `json:"name"`
+	ProcStart string `json:"procStart"`
 }
 
 // transcriptLine is one JSONL record; unknown keys are ignored.
@@ -124,16 +126,23 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 		return harness.Info{}, false
 	}
 	sf, err := readSession(p.home, pid)
-	if err != nil || sf.SessionID == "" || sf.Cwd == "" {
+	if err != nil || !sessionShape(sf) {
 		return harness.Info{}, false
 	}
 	if sf.PID != 0 && sf.PID != pid {
 		return harness.Info{}, false
 	}
-	if !validSessionID(sf.SessionID) {
-		return harness.Info{}, false
-	}
+	return p.usage(sf)
+}
 
+// sessionShape rejects anything that could send a read outside the sessions
+// dir, for both the pid file and the name scan.
+func sessionShape(sf sessionFile) bool {
+	return sf.SessionID != "" && sf.Cwd != "" && validSessionID(sf.SessionID)
+}
+
+// usage reads the session's transcript the same way for a pid and a name hit.
+func (p *Provider) usage(sf sessionFile) (harness.Info, bool) {
 	info := harness.Unknown()
 
 	path := transcriptPath(p.home, sf.Cwd, sf.SessionID)
@@ -345,8 +354,14 @@ func countsAsTurn(content json.RawMessage) bool {
 }
 
 func readSession(home string, pid int) (sessionFile, error) {
+	return readSessionPath(filepath.Join(home, ".claude", "sessions", strconv.Itoa(pid)+".json"))
+}
+
+// readSessionPath reads one session file under the size cap. It is used by the
+// pid lookup and the name scan so both trust the same shape.
+func readSessionPath(path string) (sessionFile, error) {
 	var sf sessionFile
-	f, err := regular.Open(filepath.Join(home, ".claude", "sessions", strconv.Itoa(pid)+".json"))
+	f, err := regular.Open(path)
 	if err != nil {
 		return sf, err
 	}

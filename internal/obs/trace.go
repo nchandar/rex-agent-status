@@ -109,6 +109,20 @@ func HarnessLookup(provider string, hit, approx bool, d time.Duration, bytes int
 // HarnessBytes records JSONL bytes read by the adapters.
 func HarnessBytes(n int64) { Counters.HarnessBytes.Add(n) }
 
+// HarnessNameLookup records one session-name lookup. The name itself never
+// reaches the log, only the outcome.
+func HarnessNameLookup(provider string, hit, approx bool, d time.Duration, bytes int64) {
+	Counters.Lookups.Add(1)
+	LookupDur.Observe(d)
+	if hit {
+		Counters.LookupHits.Add(1)
+	}
+	if Enabled(LevelDebug) {
+		Debug("harness.name_lookup", Str("provider", provider), Bool("hit", hit),
+			Bool("approx", approx), Dur("dur", d), Int64("bytes", bytes))
+	}
+}
+
 // FrameBuild records one frame build; over 16 ms is a warning users can feel.
 func FrameBuild(d time.Duration, width, height, agents int) {
 	Counters.Frames.Add(1)
