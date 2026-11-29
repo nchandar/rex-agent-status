@@ -133,7 +133,7 @@ List themes with `agent-status themes`.
 | Needs Rex | Runs inside [Rex](https://www.superlogical.com/rex/docs) and uses its `rex` command; it does not work in other terminals. |
 | OpenCode usage | Needs `sqlite3` on the Rex server's `PATH`; it runs with `-init /dev/null`, so `~/.sqliterc` is ignored. |
 | Something wrong? | Run `agent-status doctor --report`, then paste the block into the [bug report](.github/ISSUE_TEMPLATE/bug_report.yml). See [docs/debugging.md](docs/debugging.md) for logs and diagnostics. |
-| Tap on a phone | Not yet: a tap selects and expands the card, but the phone cannot jump. The phone needs its Rex connection to be up; otherwise it is view-only. |
+| Phone | A tap selects and expands a card. Jumping from a phone is not supported yet, and it needs the phone's Rex connection to be up. |
 
 ## Contributing
 
