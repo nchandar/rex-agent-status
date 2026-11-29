@@ -114,7 +114,7 @@ test-fast:
 
 # The npm launcher and package generator tests; they need node and never publish.
 test-npm:
-	node --test scripts/npm
+	node --test 'scripts/npm/test/*.test.js'
 
 # Fail if go mod tidy would change go.mod or go.sum.
 tidy-check:

@@ -22,7 +22,7 @@ the main package.
 ## 2. Test locally (never publishes)
 
 ```sh
-node --test scripts/npm                 # launcher and generator tests
+make test-npm                           # launcher and generator tests
 ./scripts/npm/integration.sh            # real npm, bun and pnpm installs
 make check                               # Go gate, unchanged
 ```
