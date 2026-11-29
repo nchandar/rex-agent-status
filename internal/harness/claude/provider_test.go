@@ -190,9 +190,18 @@ func TestLookupSkipsOversizedLines(t *testing.T) {
 			`{"type":"user","message":{"role":"user","content":"hi"}}`+"\n"+
 			`{"type":"assistant","message":{"id":"m","model":"m","usage":{"input_tokens":3}}}`+"\n")
 
-	info, ok := p.Lookup(pid)
-	if !ok {
-		t.Fatal("second Lookup failed")
+	// One Lookup stops at its time budget, and an 8 MiB line under the race
+	// detector can use it all on a slow runner; the app resumes on its next
+	// refresh, so the test does the same.
+	var info harness.Info
+	for range 100 {
+		var ok bool
+		if info, ok = p.Lookup(pid); !ok {
+			t.Fatal("second Lookup failed")
+		}
+		if info.Turns == 2 && info.TokensIn == 3 {
+			break
+		}
 	}
 	if info.Turns != 2 || info.TokensIn != 3 {
 		t.Fatalf("info = %+v, want lines after the oversized one", info)
