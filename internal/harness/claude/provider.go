@@ -235,7 +235,7 @@ func (p *Provider) pruneStatesLocked() {
 			delete(p.states, path)
 		}
 	}
-	for len(p.states) > maxStates {
+	for len(p.states) >= maxStates {
 		oldest := ""
 		var oldestAt time.Time
 		for path, st := range p.states {
