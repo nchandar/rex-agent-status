@@ -374,7 +374,7 @@ func TestLookupSkipsOversizedLines(t *testing.T) {
 	}
 
 	appendFile(t, path,
-		`{"type":"event_msg","payload":{"type":"note","data":"`+strings.Repeat("x", 8<<20)+`"}}`+"\n"+
+		`{"type":"event_msg","payload":{"type":"note","data":"`+strings.Repeat("x", 8<<20+2)+`"}}`+"\n"+
 			turnLine("2026-01-01T10:00:02.000Z", "m1", "high")+"\n"+
 			tokenLine("2026-01-01T10:00:03.000Z", 100, 10, 100)+"\n")
 

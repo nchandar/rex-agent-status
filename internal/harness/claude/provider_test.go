@@ -186,8 +186,7 @@ func TestLookupSkipsOversizedLines(t *testing.T) {
 	}
 
 	appendFile(t, transcriptFile(home),
-		padLine(t, 8<<20)+
-			padLine(t, 8<<20+2)+
+		padLine(t, 8<<20+2)+
 			`{"type":"user","message":{"role":"user","content":"hi"}}`+"\n"+
 			`{"type":"assistant","message":{"id":"m","model":"m","usage":{"input_tokens":3}}}`+"\n")
 

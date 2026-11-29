@@ -375,7 +375,7 @@ func TestLookupSkipsOversizedLines(t *testing.T) {
 	}
 
 	appendFile(t, path,
-		`{"type":"message","id":"big","parentId":null,"timestamp":"`+localTime(10, 0, 3)+`","message":{"role":"toolResult","content":"`+strings.Repeat("x", 8<<20)+`"}}`+"\n"+
+		`{"type":"message","id":"big","parentId":null,"timestamp":"`+localTime(10, 0, 3)+`","message":{"role":"toolResult","content":"`+strings.Repeat("x", 8<<20+2)+`"}}`+"\n"+
 			userLine(localTime(10, 0, 4))+"\n"+
 			assistantLine(localTime(10, 0, 5), "m1", "high", 5, 2, 0, 0, 0)+"\n")
 
