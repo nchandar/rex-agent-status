@@ -162,7 +162,7 @@ List themes with `agent-status themes`.
 
 | Topic | Note |
 |---|---|
-| Agents inside tmux or herdr | Only agents running directly in a Rex pane are listed. One started inside another multiplexer reports to that multiplexer, not to Rex. |
+| Agents inside tmux or herdr | An agent that reports status to Rex is listed. Usage (model, tokens, context) shows for Claude, matched by session name. Codex, OpenCode and Pi show usage only when they run directly in a Rex pane. See [docs/debugging.md](docs/debugging.md). |
 | Needs Rex | Runs inside [Rex](https://www.superlogical.com/rex/docs) and uses its `rex` command; it does not work in other terminals. |
 | OpenCode usage | Needs `sqlite3` on the Rex server's `PATH`; it runs with `-init /dev/null`, so `~/.sqliterc` is ignored. |
 | Something wrong? | Run `agent-status doctor --report`, then paste the block into the [bug report](.github/ISSUE_TEMPLATE/bug_report.yml). See [docs/debugging.md](docs/debugging.md) for logs and diagnostics. |
