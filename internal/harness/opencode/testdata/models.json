@@ -4,7 +4,22 @@
     "models": {
       "gpt-5.2": {
         "id": "gpt-5.2",
-        "limit": {"context": 10000, "output": 2000}
+        "limit": {
+          "context": 10000,
+          "output": 2000
+        }
+      }
+    }
+  },
+  "opencode-go": {
+    "id": "opencode-go",
+    "models": {
+      "deepseek-v4.1-flash": {
+        "id": "deepseek-v4.1-flash",
+        "limit": {
+          "context": 1000000,
+          "output": 128000
+        }
       }
     }
   }

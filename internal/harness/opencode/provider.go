@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,10 +64,11 @@ type Provider struct {
 	modelsReady bool
 
 	resultMu sync.Mutex
-	results  map[string]resultCache
+	results  map[int]resultCache
 }
 
-// processJoin is the cwd behind one pid; the start time catches pid reuse.
+// processJoin is the cwd and start time behind one pid; the start time catches
+// pid reuse and picks the session the process actually owns.
 type processJoin struct {
 	isOpenCode bool
 	cwd        string
@@ -83,7 +85,7 @@ func NewWithRunner(home string, run Runner) *Provider {
 	if run == nil {
 		run = defaultRunner
 	}
-	return &Provider{home: home, run: run, joins: joins.New[processJoin](), results: map[string]resultCache{}}
+	return &Provider{home: home, run: run, joins: joins.New[processJoin](), results: map[int]resultCache{}}
 }
 
 // Register at import so a wiring package only imports adapters for their init.
@@ -111,6 +113,9 @@ type sessionRow struct {
 	LastTotal    *int64  `json:"last_total"`
 	LastInput    *int64  `json:"last_input"`
 	LastCache    *int64  `json:"last_cache_read"`
+	LastModel    *string `json:"last_model_id"`
+	LastProvider *string `json:"last_model_provider"`
+	LastVariant  *string `json:"last_model_variant"`
 }
 
 // Lookup returns usage for the OpenCode session whose cwd owns pid.
@@ -133,19 +138,16 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 	if j.cwd == "" {
 		return info, true
 	}
-	if cached, ok := p.cachedResult(j.cwd, stamp, time.Now()); ok {
+	if cached, ok := p.cachedResult(pid, stamp, time.Now()); ok {
 		return cached, true
 	}
 
-	out, err := p.query(db, `select s.model, s.tokens_input, s.tokens_output, s.tokens_reasoning, s.tokens_cache_read, s.tokens_cache_write, `+
-		`(select count(*) from message m where m.session_id = s.id and json_extract(m.data, '$.role') = 'assistant') as turns, `+
-		`json_extract(m.data, '$.tokens.total') as last_total, `+
-		`json_extract(m.data, '$.tokens.input') as last_input, `+
-		`coalesce(json_extract(m.data, '$.tokens.cache.read'), 0) as last_cache_read `+
-		`from session s left join message m on m.id = (`+
-		`select m2.id from message m2 where m2.session_id = s.id and json_extract(m2.data, '$.role') = 'assistant' `+
-		`order by m2.time_created desc, m2.id desc limit 1) `+
-		`where s.directory = `+sqlString(j.cwd)+` order by s.time_updated desc limit 1;`)
+	// OpenCode v2 moved sessions and messages into session_v2 and
+	// session_message; a v1 database still answers only the old tables.
+	out, err := p.query(db, sessionSQL(true, j.cwd, j.start))
+	if err != nil {
+		out, err = p.query(db, sessionSQL(false, j.cwd, j.start))
+	}
 	if err != nil {
 		return info, true
 	}
@@ -155,8 +157,16 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 	}
 	row := rows[0]
 	provider := ""
-	if row.Model != nil {
-		info.Model, info.Effort, provider = parseModel(*row.Model)
+	info.Model, info.Effort, provider = parseModel(strValue(row.Model))
+	if info.Model == "" && row.LastModel != nil {
+		info.Model = model.Sanitize(*row.LastModel)
+		info.Effort = model.Sanitize(strValue(row.LastVariant))
+		provider = model.Sanitize(strValue(row.LastProvider))
+	}
+	if emptySession(row) {
+		// A session row can exist before its first message; zeros are not a
+		// measurement, so keep the counters unknown.
+		return info, true
 	}
 	if row.TokensInput != nil {
 		info.TokensIn = *row.TokensInput
@@ -176,10 +186,47 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 			info.CtxPct = contextPct(used, w)
 		}
 	}
-	// cwd plus newest session is a heuristic: two sessions in one directory can collide.
-	info.Approx = info != harness.Unknown()
-	p.storeResult(j.cwd, stamp, info)
+	p.storeResult(pid, stamp, info)
 	return info, true
+}
+
+// sessionSQL builds the usage query for one schema. The session a pid owns is
+// the one created nearest the process start; the newest session in the same
+// directory may belong to another pane.
+func sessionSQL(v2 bool, cwd string, start time.Time) string {
+	order := "order by s.time_updated desc"
+	if !start.IsZero() {
+		order = fmt.Sprintf("order by abs(s.time_created - %d) asc, s.time_updated desc", start.UnixMilli())
+	}
+	where := "where s.directory = " + sqlString(cwd) + " " + order + " limit 1;"
+	if v2 {
+		return `select s.model, s.tokens_input, s.tokens_output, s.tokens_reasoning, s.tokens_cache_read, s.tokens_cache_write, ` +
+			`(select count(*) from session_message m2 where m2.session_id = s.id and m2.type = 'user') as turns, ` +
+			`json_extract(m.data, '$.tokens.input') as last_input, ` +
+			`coalesce(json_extract(m.data, '$.tokens.cache.read'), 0) as last_cache_read, ` +
+			`json_extract(m.data, '$.tokens.total') as last_total, ` +
+			`json_extract(m.data, '$.model.id') as last_model_id, ` +
+			`json_extract(m.data, '$.model.providerID') as last_model_provider, ` +
+			`json_extract(m.data, '$.model.variant') as last_model_variant ` +
+			`from session_v2 s left join session_message m on m.id = (` +
+			`select m2.id from session_message m2 where m2.session_id = s.id and m2.type = 'assistant' ` +
+			`order by m2.seq desc limit 1) ` + where
+	}
+	return `select s.model, s.tokens_input, s.tokens_output, s.tokens_reasoning, s.tokens_cache_read, s.tokens_cache_write, ` +
+		`(select count(*) from message m2 where m2.session_id = s.id and json_extract(m2.data, '$.role') = 'user') as turns, ` +
+		`json_extract(m.data, '$.tokens.total') as last_total, ` +
+		`json_extract(m.data, '$.tokens.input') as last_input, ` +
+		`coalesce(json_extract(m.data, '$.tokens.cache.read'), 0) as last_cache_read ` +
+		`from session s left join message m on m.id = (` +
+		`select m2.id from message m2 where m2.session_id = s.id and json_extract(m2.data, '$.role') = 'assistant' ` +
+		`order by m2.time_created desc, m2.id desc limit 1) ` + where
+}
+
+// emptySession reports a session row with no message or token to measure.
+func emptySession(row sessionRow) bool {
+	return value(row.TokensInput) == 0 && value(row.TokensOutput) == 0 && value(row.Reasoning) == 0 &&
+		value(row.CacheRead) == 0 && value(row.CacheWrite) == 0 &&
+		row.LastInput == nil && row.LastTotal == nil && (row.Turns == nil || *row.Turns == 0)
 }
 
 // statStamp fingerprints the database and its write-ahead log. OpenCode writes
@@ -198,17 +245,17 @@ func statStamp(db string) (dbStamp, error) {
 	return s, nil
 }
 
-func (p *Provider) cachedResult(cwd string, s dbStamp, now time.Time) (harness.Info, bool) {
+func (p *Provider) cachedResult(pid int, s dbStamp, now time.Time) (harness.Info, bool) {
 	p.resultMu.Lock()
 	defer p.resultMu.Unlock()
-	e, ok := p.results[cwd]
+	e, ok := p.results[pid]
 	if !ok || e.stamp != s || now.Sub(e.at) >= resultTTL {
 		return harness.Info{}, false
 	}
 	return e.info, true
 }
 
-func (p *Provider) storeResult(cwd string, s dbStamp, info harness.Info) {
+func (p *Provider) storeResult(pid int, s dbStamp, info harness.Info) {
 	p.resultMu.Lock()
 	defer p.resultMu.Unlock()
 	now := time.Now()
@@ -218,7 +265,7 @@ func (p *Provider) storeResult(cwd string, s dbStamp, info harness.Info) {
 		}
 	}
 	if len(p.results) >= maxResultEntries {
-		oldest, oldestAt := "", now
+		oldest, oldestAt := 0, now
 		for k, e := range p.results {
 			if e.at.Before(oldestAt) {
 				oldest, oldestAt = k, e.at
@@ -226,7 +273,7 @@ func (p *Provider) storeResult(cwd string, s dbStamp, info harness.Info) {
 		}
 		delete(p.results, oldest)
 	}
-	p.results[cwd] = resultCache{stamp: s, info: info, at: now}
+	p.results[pid] = resultCache{stamp: s, info: info, at: now}
 }
 
 func latestContext(row sessionRow) (int64, bool) {
@@ -350,6 +397,13 @@ func sqlString(s string) string {
 func value(p *int64) int64 {
 	if p == nil {
 		return 0
+	}
+	return *p
+}
+
+func strValue(p *string) string {
+	if p == nil {
+		return ""
 	}
 	return *p
 }

@@ -1,11 +1,14 @@
 package opencode_test
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nchandar/rex-agent-status/internal/harness"
 	"github.com/nchandar/rex-agent-status/internal/harness/opencode"
@@ -19,8 +22,10 @@ const pid = 5250
 type runner struct {
 	comm     string
 	cwd      string
+	start    string
 	lsofErr  bool
 	sqlErr   bool
+	failV2   bool
 	session  string
 	lastArgs []string
 	queries  []string
@@ -31,6 +36,14 @@ func (r *runner) run(name string, args ...string) ([]byte, error) {
 	r.calls++
 	switch name {
 	case "ps":
+		for _, a := range args {
+			if a == "lstart=" {
+				if r.start == "" {
+					return nil, errors.New("no start")
+				}
+				return []byte(r.start + "\n"), nil
+			}
+		}
 		if r.comm == "" {
 			return nil, errors.New("no comm")
 		}
@@ -45,7 +58,11 @@ func (r *runner) run(name string, args ...string) ([]byte, error) {
 		if r.sqlErr {
 			return nil, errors.New("sqlite3 failed")
 		}
-		r.queries = append(r.queries, args[len(args)-1])
+		query := args[len(args)-1]
+		r.queries = append(r.queries, query)
+		if r.failV2 && (strings.Contains(query, "session_v2") || strings.Contains(query, "session_message")) {
+			return nil, errors.New("Error: in prepare, no such table: session_v2")
+		}
 		return []byte(r.session), nil
 	}
 	return nil, errors.New("unexpected command")
@@ -111,7 +128,6 @@ func TestLookupReadsSessionUsage(t *testing.T) {
 		TokensIn:  100,
 		TokensOut: 25,
 		Cache:     37,
-		Approx:    true, // cwd join, see Lookup
 	}
 	if info != want {
 		t.Fatalf("info = %+v, want %+v", info, want)
@@ -286,7 +302,6 @@ func TestLookupMissingTurnsKeepsSession(t *testing.T) {
 		TokensIn:  100,
 		TokensOut: 25,
 		Cache:     37,
-		Approx:    true, // cwd join, see Lookup
 	}
 	if info != want {
 		t.Fatalf("info = %+v, want %+v", info, want)
@@ -319,8 +334,8 @@ func TestLookupContextFromLatestAssistantTokens(t *testing.T) {
 	if !ok {
 		t.Fatal("Lookup failed")
 	}
-	if info.CtxPct != 50 || !info.Approx {
-		t.Fatalf("CtxPct = %d Approx = %v, want 50/true from models.json", info.CtxPct, info.Approx)
+	if info.CtxPct != 50 || info.Approx {
+		t.Fatalf("CtxPct = %d Approx = %v, want 50/false", info.CtxPct, info.Approx)
 	}
 }
 
@@ -385,6 +400,115 @@ func TestLookupSanitizesModel(t *testing.T) {
 	}
 	if info.Model != "xy" || info.Effort != "high" {
 		t.Fatalf("Model = %q, Effort = %q", info.Model, info.Effort)
+	}
+}
+
+// v2Row mirrors one session_v2 row plus its last assistant fields.
+func v2Row(modelValue any, lastModel, lastProvider, lastVariant string, turns int, lastInput, lastCache int64) string {
+	row := map[string]any{
+		"id": "ses_v2", "directory": "/work/proj", "model": modelValue,
+		"tokens_input": 10281, "tokens_output": 11, "tokens_reasoning": 0,
+		"tokens_cache_read": 3200, "tokens_cache_write": 0,
+		"turns": turns, "last_input": lastInput, "last_cache_read": lastCache,
+		"last_model_id": lastModel, "last_model_provider": lastProvider, "last_model_variant": lastVariant,
+	}
+	b, err := json.Marshal([]any{row})
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+func TestLookupReadsV2Tables(t *testing.T) {
+	home, _ := newHome(t)
+	installModels(t, home)
+	modelJSON := `{"id":"deepseek-v4.1-flash","providerID":"opencode-go","variant":"high"}`
+	r := &runner{
+		comm: "opencode", cwd: "/work/proj",
+		session: v2Row(modelJSON, "deepseek-v4.1-flash", "opencode-go", "high", 4, 9839, 3200),
+	}
+	info, ok := opencode.NewWithRunner(home, r.run).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.Model != "deepseek-v4.1-flash" || info.Effort != "high" {
+		t.Fatalf("model = %+v", info)
+	}
+	if info.TokensIn != 10281 || info.TokensOut != 11 || info.Cache != 3200 || info.Turns != 4 {
+		t.Fatalf("counters = %+v", info)
+	}
+	if info.CtxPct != 1 {
+		t.Fatalf("CtxPct = %d, want 1 from (9839+3200)/1M", info.CtxPct)
+	}
+	joined := strings.Join(r.queries, "\n")
+	for _, want := range []string{"session_v2", "session_message", "type = 'user'"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("v2 query missing %q: %s", want, joined)
+		}
+	}
+}
+
+func TestLookupFallsBackToV1Tables(t *testing.T) {
+	p, r, _ := newProvider(t)
+	r.failV2 = true
+	info, ok := p.Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.Model != "gpt-5.2" || info.TokensIn != 100 || info.Turns != 3 {
+		t.Fatalf("info = %+v, want the v1 row", info)
+	}
+	joined := strings.Join(r.queries, "\n")
+	if !strings.Contains(joined, "session_v2") || !strings.Contains(joined, "from session s") {
+		t.Fatalf("queries did not try v2 then v1: %s", joined)
+	}
+}
+
+func TestLookupUsesTheLastAssistantModelWhenTheSessionHasNone(t *testing.T) {
+	home, _ := newHome(t)
+	r := &runner{
+		comm: "opencode", cwd: "/work/proj",
+		session: v2Row(nil, "deepseek-v4.1-flash", "opencode-go", "high", 1, 13039, 0),
+	}
+	info, ok := opencode.NewWithRunner(home, r.run).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.Model != "deepseek-v4.1-flash" || info.Effort != "high" {
+		t.Fatalf("model = %+v, want the last assistant model", info)
+	}
+}
+
+func TestLookupPicksTheSessionNearestTheProcessStart(t *testing.T) {
+	home, _ := newHome(t)
+	start := "Sun Nov 29 05:22:37 2026"
+	r := &runner{comm: "opencode", cwd: "/work/proj", start: start, session: fixture(t, "session.json")}
+	if _, ok := opencode.NewWithRunner(home, r.run).Lookup(pid); !ok {
+		t.Fatal("Lookup failed")
+	}
+	ts, err := time.ParseInLocation("Mon Jan _2 15:04:05 2006", start, time.Local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(r.queries, "")
+	want := "abs(s.time_created - " + strconv.FormatInt(ts.UnixMilli(), 10) + ")"
+	if !strings.Contains(joined, want) {
+		t.Fatalf("query did not order by the process start %q: %s", want, joined)
+	}
+}
+
+func TestLookupEmptySessionShowsUnknownNotZeros(t *testing.T) {
+	home, _ := newHome(t)
+	r := &runner{
+		comm: "opencode", cwd: "/work/proj",
+		session: `[{"id":"ses_empty","directory":"/work/proj","model":"{\"id\":\"gpt-5.2\",\"providerID\":\"openai\"}","tokens_input":0,"tokens_output":0,"tokens_reasoning":0,"tokens_cache_read":0,"tokens_cache_write":0,"turns":0}]`,
+	}
+	info, ok := opencode.NewWithRunner(home, r.run).Lookup(pid)
+	if !ok {
+		t.Fatal("Lookup failed")
+	}
+	if info.TokensIn != model.NA || info.Turns != model.NA || info.CtxPct != model.NA {
+		t.Fatalf("info = %+v, want unknown counters, not zeros", info)
 	}
 }
 
