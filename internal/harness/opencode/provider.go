@@ -192,7 +192,8 @@ func (p *Provider) Lookup(pid int) (harness.Info, bool) {
 
 // sessionSQL builds the usage query for one schema. The session a pid owns is
 // the one created nearest the process start; the newest session in the same
-// directory may belong to another pane.
+// directory may belong to another pane. The context row is the newest assistant
+// message that has tokens: the one still streaming has none yet.
 func sessionSQL(v2 bool, cwd string, start time.Time) string {
 	order := "order by s.time_updated desc"
 	if !start.IsZero() {
@@ -210,6 +211,7 @@ func sessionSQL(v2 bool, cwd string, start time.Time) string {
 			`json_extract(m.data, '$.model.variant') as last_model_variant ` +
 			`from session_v2 s left join session_message m on m.id = (` +
 			`select m2.id from session_message m2 where m2.session_id = s.id and m2.type = 'assistant' ` +
+			`and json_extract(m2.data, '$.tokens.input') is not null ` +
 			`order by m2.seq desc limit 1) ` + where
 	}
 	return `select s.model, s.tokens_input, s.tokens_output, s.tokens_reasoning, s.tokens_cache_read, s.tokens_cache_write, ` +
@@ -219,6 +221,7 @@ func sessionSQL(v2 bool, cwd string, start time.Time) string {
 		`coalesce(json_extract(m.data, '$.tokens.cache.read'), 0) as last_cache_read ` +
 		`from session s left join message m on m.id = (` +
 		`select m2.id from message m2 where m2.session_id = s.id and json_extract(m2.data, '$.role') = 'assistant' ` +
+		`and coalesce(json_extract(m2.data, '$.tokens.total'), json_extract(m2.data, '$.tokens.input')) is not null ` +
 		`order by m2.time_created desc, m2.id desc limit 1) ` + where
 }
 
