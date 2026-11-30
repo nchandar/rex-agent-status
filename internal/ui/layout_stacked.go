@@ -39,8 +39,7 @@ func stackBody(c *frameCtx) []Line {
 		cw = c.w
 	}
 	margin := max(0, (c.w-cw)/2)
-	gaps := listFitsWithSelectedGap(cw, c.list, false, c.sel, c.h, c.h)
-	lines, off := listColumn(cw, c.h, c.list, c.sel, c.o.Scroll, false, stackExtras(c, cw, gaps), c.o)
+	lines, off := listColumn(cw, c.h, c.list, c.sel, c.o.Scroll, false, stackExtras(c, cw), c.o)
 	c.o.Scroll = off
 	return shiftLines(lines, margin, c.w, c.d)
 }
@@ -49,8 +48,7 @@ func stackBody(c *frameCtx) []Line {
 // the detail, activity and summary cards.
 func mediumFitsExtras(c *frameCtx) bool {
 	cw := min(c.w-2, 110)
-	gaps := listFitsWithSelectedGap(cw, c.list, false, c.sel, c.h, c.h)
-	return stackExtras(c, cw, gaps) != nil
+	return stackExtras(c, cw) != nil
 }
 
 // cardRowCount is the drawn height of one card at width w. It must mirror
@@ -94,25 +92,13 @@ func listHeight(w int, list []model.Agent, expand bool, sel, bodyH int, o Option
 	return n
 }
 
-// listFitsWithSelectedGap reports whether one breathing row above the selected
-// card still fits limit; a short pane drops it so no card leaves the view.
-func listFitsWithSelectedGap(w int, list []model.Agent, expand bool, sel, bodyH, limit int) bool {
-	if sel < 1 || sel >= len(list) || limit < 1 {
-		return false
-	}
-	return listHeight(w, list, expand, sel, bodyH, Options{})+1 <= limit
-}
-
 // stackExtras sizes the under-list cards so the summary stays on screen.
-func stackExtras(c *frameCtx, cw int, gaps bool) []Line {
+func stackExtras(c *frameCtx, cw int) []Line {
 	a, ok := c.selected()
 	if !ok {
 		return nil
 	}
 	available := c.h - listHeight(cw, c.list, false, c.sel, c.h, c.o)
-	if gaps {
-		available--
-	}
 	if available < 16 {
 		return nil
 	}

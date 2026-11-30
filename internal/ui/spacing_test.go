@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -32,38 +33,36 @@ func TestCardsKeepNoGapBetweenThem(t *testing.T) {
 	t.Fatalf("cards are separated:\n%s", text(lines))
 }
 
-// TestSelectedCardGetsOneRowAboveWhenSpaceAllows is the only card gap: one
-// blank row before the selected card.
-func TestSelectedCardGetsOneRowAboveWhenSpaceAllows(t *testing.T) {
-	list := []model.Agent{quietAgent("a", "dev-kit", "first"), quietAgent("b", "dev-kit", "second")}
+// TestSelectionNeverMovesTheCards is the no-popcorn rule: moving the selection
+// must not add a blank row above the selected card or shift the cards below.
+func TestSelectionNeverMovesTheCards(t *testing.T) {
+	list := []model.Agent{quietAgent("a", "dev-kit", "first"), quietAgent("b", "dev-kit", "second"), quietAgent("c", "dev-kit", "third")}
 	o := Options{Palette: theme.Mocha}
-	lines, _ := listColumn(60, 20, list, 1, 0, false, nil, o)
-	for i := 1; i < len(lines); i++ {
-		if strings.ContainsAny(ansi.Strip(lines[i].Text), "┏") {
-			if !blankLine(lines[i-1]) {
-				t.Fatalf("selected card has no breathing room:\n%s", text(lines))
+	for _, h := range []int{8, 20, 40} {
+		var base []int
+		for sel := range list {
+			lines, _ := listColumn(60, h, list, sel, 0, false, nil, o)
+			var tops []int
+			for i, l := range lines {
+				if strings.ContainsAny(ansi.Strip(l.Text), "╭┏") {
+					tops = append(tops, i)
+					if i > 0 && strings.ContainsAny(ansi.Strip(l.Text), "┏") && blankLine(lines[i-1]) {
+						t.Fatalf("h=%d sel=%d: blank row above the selected card:\n%s", h, sel, text(lines))
+					}
+				}
 			}
-			return
+			if h < 20 { // a short pane scrolls; only the blank-row rule applies
+				continue
+			}
+			if base == nil {
+				base = tops
+				continue
+			}
+			if fmt.Sprint(tops) != fmt.Sprint(base) {
+				t.Fatalf("h=%d sel=%d: card tops moved %v -> %v:\n%s", h, sel, base, tops, text(lines))
+			}
 		}
 	}
-	t.Fatalf("selected card not drawn:\n%s", text(lines))
-}
-
-// TestSelectedCardGetsNoExtraRowWhenSpaceIsShort keeps both cards visible at
-// 80x24 and 48 columns.
-func TestSelectedCardGetsNoExtraRowWhenSpaceIsShort(t *testing.T) {
-	list := []model.Agent{quietAgent("a", "dev-kit", "first"), quietAgent("b", "dev-kit", "second")}
-	o := Options{Palette: theme.Mocha}
-	lines, _ := listColumn(60, 8, list, 1, 0, false, nil, o)
-	for i := 1; i < len(lines); i++ {
-		if strings.ContainsAny(ansi.Strip(lines[i].Text), "┏") {
-			if blankLine(lines[i-1]) {
-				t.Fatalf("short pane still added breathing room:\n%s", text(lines))
-			}
-			return
-		}
-	}
-	t.Fatalf("selected card not drawn:\n%s", text(lines))
 }
 
 func text(lines []Line) string {
@@ -195,4 +194,24 @@ func TestLabelColumnsShareOneStart(t *testing.T) {
 	check("detail", detailLines(76, 40, a, o), map[string]string{
 		"effort": "high", "tokens": "10 in", "cwd": "~/dev-kit", "branch": "feat/agent-status",
 	})
+}
+
+// TestBoardSelectionAddsNoRowAboveTheCard is the board twin of the no-popcorn
+// rule: a selected second card sits right under the first.
+func TestBoardSelectionAddsNoRowAboveTheCard(t *testing.T) {
+	a := quietAgent("a", "dev-kit", "first")
+	a.State = model.Blocked
+	b := quietAgent("b", "dev-kit", "second")
+	b.State = model.Blocked
+	o := Options{Width: 140, Height: 42, Scope: model.ScopeAll, Palette: theme.Mocha, Layout: LayoutBoard, Selected: 1}
+	lines := plain(t, Render([]model.Agent{a, b}, o))
+	for i, l := range lines {
+		if strings.Contains(l, "dev-kit · second") {
+			if !strings.ContainsAny(lines[i-1], "╭┏") || !strings.ContainsAny(lines[i-2], "╰┗") {
+				t.Fatalf("selected board card has a gap above it:\n%s", strings.Join(lines, "\n"))
+			}
+			return
+		}
+	}
+	t.Fatalf("second board card not drawn:\n%s", strings.Join(lines, "\n"))
 }
