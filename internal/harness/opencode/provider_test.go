@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -533,5 +534,116 @@ func TestLookupQuotesDirectory(t *testing.T) {
 	}
 	if !quoted {
 		t.Fatalf("queries did not quote the directory: %q", r.queries)
+	}
+}
+
+// realSQLite sends sqlite3 to the real binary and everything else to the stub,
+// so the usage query itself runs against an actual database file.
+func realSQLite(t *testing.T, r *runner) opencode.Runner {
+	t.Helper()
+	if _, err := exec.LookPath("sqlite3"); err != nil {
+		t.Skip("sqlite3 not installed")
+	}
+	return func(name string, args ...string) ([]byte, error) {
+		if name == "sqlite3" {
+			return exec.Command(name, args...).Output()
+		}
+		return r.run(name, args...)
+	}
+}
+
+// buildV2DB writes a session_v2 database with one finished assistant message
+// carrying tokens and, when inflight, a newer assistant message that has none
+// yet because its turn is still streaming.
+func buildV2DB(t *testing.T, db string, inflight bool) {
+	t.Helper()
+	stmts := []string{
+		`create table session_v2 (id text, directory text, model text, tokens_input int, tokens_output int, tokens_reasoning int, tokens_cache_read int, tokens_cache_write int, time_created int, time_updated int)`,
+		`create table session_message (id text, session_id text, type text, seq int, data text)`,
+		`insert into session_v2 values ('s1','/work/proj','{"id":"deepseek-v4.1-flash","providerID":"opencode-go"}',140946,18748,0,0,0,1,2)`,
+		`insert into session_message values ('m1','s1','user',1,'{}')`,
+		`insert into session_message values ('m2','s1','assistant',2,'{"model":{"id":"deepseek-v4.1-flash","providerID":"opencode-go"},"tokens":{"input":100000,"cache":{"read":40690}}}')`,
+	}
+	if inflight {
+		stmts = append(stmts, `insert into session_message values ('m3','s1','assistant',3,'{"model":{"id":"deepseek-v4.1-flash","providerID":"opencode-go"},"content":[]}')`)
+	}
+	for _, s := range stmts {
+		if out, err := exec.Command("sqlite3", db, s).CombinedOutput(); err != nil {
+			t.Fatalf("sqlite3 %q: %v: %s", s, err, out)
+		}
+	}
+}
+
+// A working agent's newest assistant message has no tokens until it finishes;
+// the context reading must come from the last message that has them.
+func TestLookupContextSurvivesAnInFlightAssistantMessage(t *testing.T) {
+	for _, inflight := range []bool{false, true} {
+		home, db := newHome(t)
+		installModels(t, home)
+		buildV2DB(t, db, inflight)
+		r := &runner{comm: "opencode", cwd: "/work/proj"}
+		info, ok := opencode.NewWithRunner(home, realSQLite(t, r)).Lookup(pid)
+		if !ok {
+			t.Fatal("Lookup failed")
+		}
+		if info.CtxPct != 14 {
+			t.Fatalf("inflight=%v: CtxPct = %d, want 14 (140,690 of 1,000,000)", inflight, info.CtxPct)
+		}
+	}
+}
+
+// buildV1DB is the old schema: session and message, with the role in the JSON.
+func buildV1DB(t *testing.T, db string, inflight bool) {
+	t.Helper()
+	stmts := []string{
+		`create table session (id text, directory text, model text, tokens_input int, tokens_output int, tokens_reasoning int, tokens_cache_read int, tokens_cache_write int, time_created int, time_updated int)`,
+		`create table message (id text, session_id text, time_created int, data text)`,
+		`insert into session values ('s1','/work/proj','{"id":"deepseek-v4.1-flash","providerID":"opencode-go"}',140946,18748,0,0,0,1,2)`,
+		`insert into message values ('m1','s1',1,'{"role":"user"}')`,
+		`insert into message values ('m2','s1',2,'{"role":"assistant","tokens":{"total":140690,"input":100000,"cache":{"read":40690}}}')`,
+	}
+	if inflight {
+		stmts = append(stmts, `insert into message values ('m3','s1',3,'{"role":"assistant"}')`)
+	}
+	for _, s := range stmts {
+		if out, err := exec.Command("sqlite3", db, s).CombinedOutput(); err != nil {
+			t.Fatalf("sqlite3 %q: %v: %s", s, err, out)
+		}
+	}
+}
+
+func TestLookupV1ContextSurvivesAnInFlightAssistantMessage(t *testing.T) {
+	for _, inflight := range []bool{false, true} {
+		home, db := newHome(t)
+		installModels(t, home)
+		buildV1DB(t, db, inflight)
+		r := &runner{comm: "opencode", cwd: "/work/proj"}
+		info, ok := opencode.NewWithRunner(home, realSQLite(t, r)).Lookup(pid)
+		if !ok || info.CtxPct != 14 {
+			t.Fatalf("inflight=%v: ok=%v CtxPct=%d, want 14", inflight, ok, info.CtxPct)
+		}
+	}
+}
+
+// Before any assistant message finishes there is no context to show, but the
+// session counters must still come through.
+func TestLookupFirstTurnInFlightKeepsCountersAndNoContext(t *testing.T) {
+	home, db := newHome(t)
+	installModels(t, home)
+	for _, s := range []string{
+		`create table session_v2 (id text, directory text, model text, tokens_input int, tokens_output int, tokens_reasoning int, tokens_cache_read int, tokens_cache_write int, time_created int, time_updated int)`,
+		`create table session_message (id text, session_id text, type text, seq int, data text)`,
+		`insert into session_v2 values ('s1','/work/proj','{"id":"deepseek-v4.1-flash","providerID":"opencode-go"}',500,20,0,0,0,1,2)`,
+		`insert into session_message values ('m1','s1','user',1,'{}')`,
+		`insert into session_message values ('m2','s1','assistant',2,'{"content":[]}')`,
+	} {
+		if out, err := exec.Command("sqlite3", db, s).CombinedOutput(); err != nil {
+			t.Fatalf("sqlite3 %q: %v: %s", s, err, out)
+		}
+	}
+	r := &runner{comm: "opencode", cwd: "/work/proj"}
+	info, ok := opencode.NewWithRunner(home, realSQLite(t, r)).Lookup(pid)
+	if !ok || info.CtxPct != model.NA || info.TokensIn != 500 || info.Turns != 1 {
+		t.Fatalf("ok=%v info=%+v, want counters kept and context unknown", ok, info)
 	}
 }
