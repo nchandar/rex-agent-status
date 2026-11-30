@@ -58,37 +58,14 @@ func boardBody(c *frameCtx) []Line {
 				}
 			}
 		}
-		base := 1 // the group heading
+		rows := []boardRow{{agent: -1, heading: &heading{name: g.name, need: need, count: len(members)}}}
 		lastState := model.Unknown
 		for _, i := range members {
 			a := c.list[i]
 			if g.name == "WORKING" && a.State == model.Idle && lastState != model.Idle {
-				base++
-			}
-			lastState = a.State
-			base += cardRowCount(a, colW, false, true, false)
-		}
-		// One breathing row above the selected card when the column has room.
-		selectedGap := false
-		for k, i := range members {
-			if i == c.sel && k > 0 && base+1 <= boardH {
-				selectedGap = true
-				break
-			}
-		}
-		rows := []boardRow{{agent: -1, heading: &heading{name: g.name, need: need, count: len(members)}}}
-		lastState = model.Unknown
-		for k, i := range members {
-			a := c.list[i]
-			separated := false
-			if g.name == "WORKING" && a.State == model.Idle && lastState != model.Idle {
 				rows = append(rows, boardRow{agent: -1, separator: true})
-				separated = true
 			}
 			lastState = a.State
-			if selectedGap && i == c.sel && k > 0 && !separated {
-				rows = append(rows, boardRow{agent: -1, gap: true})
-			}
 			n := cardRowCount(a, colW, false, true, false)
 			for row := 0; row < n; row++ {
 				rows = append(rows, boardRow{agent: i, member: i, line: row})
@@ -157,7 +134,6 @@ type boardRow struct {
 	heading   *heading
 	separator bool
 	none      bool
-	gap       bool
 }
 
 func boardColumn(rows []boardRow, w, h, sel int, list []model.Agent, o Options) []Line {
@@ -210,8 +186,6 @@ func boardColumn(rows []boardRow, w, h, sel int, list []model.Agent, o Options) 
 		cards := map[int][]string{}
 		for _, r := range rows[first:last] {
 			switch {
-			case r.gap:
-				out = append(out, Line{Text: d.fit("", w)})
 			case r.agent >= 0:
 				lines, ok := cards[r.member]
 				if !ok {

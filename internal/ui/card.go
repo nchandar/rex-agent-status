@@ -183,11 +183,10 @@ func displayPath(p, home string) string {
 // plannedRow is one list row before its text is drawn. Windowing plans at this
 // cheap level so only rows on screen pay for a card render.
 type plannedRow struct {
-	agent   int // -1 for a heading, a gap or an extra line
+	agent   int // -1 for a heading or an extra line
 	line    int // row inside the agent's card
 	heading int // index in plannedRows.headings, -1 when not a heading
 	extra   int // index in the extra lines, -1 when not an extra
-	gap     bool
 }
 
 type rowPlan struct {
@@ -225,13 +224,10 @@ func groupOf(st model.State) (string, bool) {
 
 // planList sizes every row without drawing it: card heights are fixed by the
 // mode, so a long list costs one pass, not one render per agent.
-func planList(w int, list []model.Agent, sel int, expand bool, extra int, compact, mini, selectedGap bool) rowPlan {
+func planList(w int, list []model.Agent, sel int, expand bool, extra int, compact, mini bool) rowPlan {
 	plan := rowPlan{rows: make([]plannedRow, 0, len(list)*5+extra)}
 	lastGroup := ""
 	for i, a := range list {
-		if selectedGap && i == sel && i > 0 {
-			plan.rows = append(plan.rows, plannedRow{agent: -1, heading: -1, extra: -1, gap: true})
-		}
 		if len(list) > 5 {
 			if name, need := groupOf(a.State); name != lastGroup {
 				lastGroup = name
@@ -302,12 +298,7 @@ func listColumn(w, h int, list []model.Agent, sel, scroll int, expand bool, extr
 	d := newDrawer(o)
 	mini := h < 4
 	compact := !mini && h < 5
-	limit := h - len(extra)
-	if limit < 1 {
-		limit = h
-	}
-	gaps := listFitsWithSelectedGap(w, list, expand, sel, h, limit)
-	plan := planList(w, list, sel, expand, len(extra), compact, mini, gaps)
+	plan := planList(w, list, sel, expand, len(extra), compact, mini)
 	if len(plan.rows) == 0 {
 		out := make([]Line, h)
 		for i := range out {
@@ -340,8 +331,6 @@ func listColumn(w, h int, list []model.Agent, sel, scroll int, expand bool, extr
 		}
 		r := plan.rows[j]
 		switch {
-		case r.gap:
-			out[i] = Line{Text: d.fit("", w)}
 		case r.agent >= 0:
 			lines, ok := cards[r.agent]
 			if !ok {
