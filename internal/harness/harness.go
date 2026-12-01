@@ -2,6 +2,8 @@
 package harness
 
 import (
+	"context"
+	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -165,4 +167,17 @@ func (f *Fallback) Lookup(pid int) (Info, bool) {
 		return Info{}, false
 	}
 	return Unknown(), true
+}
+
+// Runner runs one read-only command and returns its stdout.
+type Runner func(name string, args ...string) ([]byte, error)
+
+// execTimeout keeps lsof, ps and sqlite3 from stalling a UI poll.
+const execTimeout = 2 * time.Second
+
+// ExecRunner is the Runner that runs the real command with a short timeout.
+func ExecRunner(name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), execTimeout)
+	defer cancel()
+	return exec.CommandContext(ctx, name, args...).Output()
 }

@@ -3,11 +3,9 @@ package opencode
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -21,7 +19,6 @@ import (
 )
 
 const (
-	execTimeout = 2 * time.Second
 	// positiveJoinTTL refreshes a live join often enough to catch pid reuse.
 	positiveJoinTTL = 30 * time.Second
 	// negativeJoinTTL retries a miss without paying lsof on every poll.
@@ -47,13 +44,10 @@ type resultCache struct {
 	at    time.Time
 }
 
-// Runner runs one read-only command and returns its stdout.
-type Runner func(name string, args ...string) ([]byte, error)
-
 // Provider looks up OpenCode sessions under one home directory.
 type Provider struct {
 	home  string
-	run   Runner
+	run   harness.Runner
 	joins *joins.Cache[processJoin]
 
 	modelsMu    sync.Mutex
@@ -77,13 +71,13 @@ type processJoin struct {
 
 // New returns a provider rooted at home, which tests point at a temp dir.
 func New(home string) *Provider {
-	return NewWithRunner(home, defaultRunner)
+	return NewWithRunner(home, harness.ExecRunner)
 }
 
 // NewWithRunner returns a provider that uses run for lsof, ps and sqlite3.
-func NewWithRunner(home string, run Runner) *Provider {
+func NewWithRunner(home string, run harness.Runner) *Provider {
 	if run == nil {
-		run = defaultRunner
+		run = harness.ExecRunner
 	}
 	return &Provider{home: home, run: run, joins: joins.New[processJoin](), results: map[int]resultCache{}}
 }
@@ -409,10 +403,4 @@ func strValue(p *string) string {
 		return ""
 	}
 	return *p
-}
-
-func defaultRunner(name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), execTimeout)
-	defer cancel()
-	return exec.CommandContext(ctx, name, args...).Output()
 }

@@ -4,11 +4,9 @@ package pi
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -27,7 +25,6 @@ import (
 const (
 	maxLine        = 8 << 20
 	maxModelsStore = 4 << 20
-	execTimeout    = 2 * time.Second
 	// maxHeadFiles bounds how many session heads one scan may read.
 	maxHeadFiles = 20
 	// positiveJoinTTL keeps a found session path across polls; the process
@@ -46,13 +43,10 @@ const (
 	maxScan = 512 << 20
 )
 
-// Runner runs one read-only command and returns its stdout.
-type Runner func(name string, args ...string) ([]byte, error)
-
 // Provider looks up Pi sessions under one home directory.
 type Provider struct {
 	home   string
-	run    Runner
+	run    harness.Runner
 	mu     sync.Mutex
 	states map[string]*sessionState
 	joins  *joins.Cache[processJoin]
@@ -74,13 +68,13 @@ type processJoin struct {
 
 // New returns a provider rooted at home, which tests point at a temp dir.
 func New(home string) *Provider {
-	return NewWithRunner(home, defaultRunner)
+	return NewWithRunner(home, harness.ExecRunner)
 }
 
 // NewWithRunner returns a provider that uses run for lsof and ps.
-func NewWithRunner(home string, run Runner) *Provider {
+func NewWithRunner(home string, run harness.Runner) *Provider {
 	if run == nil {
-		run = defaultRunner
+		run = harness.ExecRunner
 	}
 	return &Provider{home: home, run: run, states: make(map[string]*sessionState), joins: joins.New[processJoin]()}
 }
@@ -539,10 +533,4 @@ func (st *sessionState) apply(line []byte) {
 			}
 		}
 	}
-}
-
-func defaultRunner(name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), execTimeout)
-	defer cancel()
-	return exec.CommandContext(ctx, name, args...).Output()
 }
