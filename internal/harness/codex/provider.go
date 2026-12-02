@@ -4,10 +4,8 @@ package codex
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -26,8 +24,6 @@ import (
 const (
 	// maxLine skips a hostile record over 8 MiB instead of buffering it.
 	maxLine = 8 << 20
-	// execTimeout keeps lsof and ps from stalling a UI poll.
-	execTimeout = 2 * time.Second
 	// negativeJoinTTL keeps a non-session codex process from paying for lsof on
 	// every poll while still noticing a rollout that appears seconds later.
 	negativeJoinTTL = 10 * time.Second
@@ -46,13 +42,10 @@ const (
 	maxScan = 512 << 20
 )
 
-// Runner runs one read-only command and returns its stdout.
-type Runner func(name string, args ...string) ([]byte, error)
-
 // Provider looks up Codex rollouts under one home directory.
 type Provider struct {
 	home   string
-	run    Runner
+	run    harness.Runner
 	mu     sync.Mutex
 	states map[string]*rolloutState
 	joins  *joins.Cache[rolloutJoin]
@@ -64,13 +57,13 @@ type rolloutJoin struct {
 
 // New returns a provider rooted at home, which tests point at a temp dir.
 func New(home string) *Provider {
-	return NewWithRunner(home, defaultRunner)
+	return NewWithRunner(home, harness.ExecRunner)
 }
 
 // NewWithRunner returns a provider that uses run for lsof and ps.
-func NewWithRunner(home string, run Runner) *Provider {
+func NewWithRunner(home string, run harness.Runner) *Provider {
 	if run == nil {
-		run = defaultRunner
+		run = harness.ExecRunner
 	}
 	return &Provider{
 		home:   home,
@@ -489,10 +482,4 @@ func (st *rolloutState) apply(line []byte) {
 			st.hasLast = true
 		}
 	}
-}
-
-func defaultRunner(name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), execTimeout)
-	defer cancel()
-	return exec.CommandContext(ctx, name, args...).Output()
 }

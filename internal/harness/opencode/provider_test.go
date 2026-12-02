@@ -539,7 +539,7 @@ func TestLookupQuotesDirectory(t *testing.T) {
 
 // realSQLite sends sqlite3 to the real binary and everything else to the stub,
 // so the usage query itself runs against an actual database file.
-func realSQLite(t *testing.T, r *runner) opencode.Runner {
+func realSQLite(t *testing.T, r *runner) harness.Runner {
 	t.Helper()
 	if _, err := exec.LookPath("sqlite3"); err != nil {
 		t.Skip("sqlite3 not installed")
