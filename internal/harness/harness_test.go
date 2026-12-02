@@ -1,6 +1,8 @@
 package harness_test
 
 import (
+	"fmt"
+	"sync/atomic"
 	"testing"
 
 	"github.com/nchandar/rex-agent-status/internal/harness"
@@ -119,11 +121,16 @@ func (p *nameProvider) LookupName(name string) (harness.Info, bool) {
 	return p.info, name != ""
 }
 
+// registerSeq keeps provider names unique: the registry is process-wide, so a
+// repeated run (-count>1) would otherwise match the previous run's provider.
+var registerSeq atomic.Int64
+
 func TestLookupNameUsesOnlyTheMatchingNameProvider(t *testing.T) {
-	named := &nameProvider{name: "fake-named", info: harness.Info{Model: "named", Turns: 2, Approx: true}}
+	id := fmt.Sprintf("fake-named-%d", registerSeq.Add(1))
+	named := &nameProvider{name: id, info: harness.Info{Model: "named", Turns: 2, Approx: true}}
 	harness.Register(named)
 
-	got, ok := harness.LookupName("fake-named", "  target\n text ")
+	got, ok := harness.LookupName(id, "  target\n text ")
 	if !ok {
 		t.Fatal("LookupName missed a provider that implements NameLookuper")
 	}
@@ -137,8 +144,8 @@ func TestLookupNameUsesOnlyTheMatchingNameProvider(t *testing.T) {
 	named.calls = 0
 	for _, c := range []struct{ harness, name string }{
 		{"other-harness", "target"},
-		{"fake-named", ""},
-		{"fake-named", "   "},
+		{id, ""},
+		{id, "   "},
 	} {
 		if _, ok := harness.LookupName(c.harness, c.name); ok {
 			t.Fatalf("LookupName(%q, %q) matched", c.harness, c.name)
