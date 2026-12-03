@@ -28,6 +28,10 @@ func runPlace(verb string, args []string, dev bool, stderr io.Writer) (err error
 	fs.SetOutput(io.Discard)
 	pane := fs.Bool("pane", false, "split beside the current pane")
 	tab := fs.Bool("tab", false, "open in a new tab")
+	var all *bool
+	if verb != "close" {
+		all = fs.Bool("all", false, "show all sessions in a new pane")
+	}
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -48,7 +52,11 @@ func runPlace(verb string, args []string, dev bool, stderr io.Writer) (err error
 	if session == "" {
 		return errors.New("not inside a rex session (REX_BLOCK is unset)")
 	}
-	p, err := place.New(runner, place.Config{Session: session, Origin: os.Getenv("REX_BLOCK"), Program: paneProgram(dev)})
+	program := paneProgram(dev)
+	if all != nil && *all {
+		program = append(program, "--all")
+	}
+	p, err := place.New(runner, place.Config{Session: session, Origin: os.Getenv("REX_BLOCK"), Program: program})
 	if err != nil {
 		return err
 	}
