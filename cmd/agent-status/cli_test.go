@@ -91,6 +91,29 @@ func TestOpenTabUsesRun(t *testing.T) {
 	}
 }
 
+func TestPlaceAllFlagPassesToNewPane(t *testing.T) {
+	for _, tc := range []struct {
+		verb string
+		mode string
+		call []string
+	}{
+		{"open", "--pane", []string{"split", "-s", cliSession, "-b", cliBlock, "--split=right", "--ratio", "30", "--focus=false", "--label", "agent-status", "--", paneProgram(false)[0], "--all"}},
+		{"toggle", "--tab", []string{"run", "-s", cliSession, "--label", "agent-status", "--focus=false", "--", paneProgram(false)[0], "--all"}},
+	} {
+		t.Run(tc.verb, func(t *testing.T) {
+			fake := installRex(t)
+			fake.Respond([]string{"block", "ls", "-s", cliSession, "--json"}, `{"blocks":[]}`)
+			fake.Respond(tc.call, `{}`)
+			if code, out := runCLI(tc.verb, tc.mode, "--all"); code != 0 {
+				t.Fatalf("%s --all exited %d: %s", tc.verb, code, out)
+			}
+			if !strings.Contains(strings.Join(fake.Calls(), "\n"), strings.Join(tc.call, " ")) {
+				t.Fatalf("missing launch with --all: %v", fake.Calls())
+			}
+		})
+	}
+}
+
 func TestCloseExistingPane(t *testing.T) {
 	fake := installRex(t)
 	fake.Respond([]string{"block", "ls", "-s", cliSession, "--json"}, `{"blocks":[{"block_id":"block:pane","label":"agent-status","window_id":"`+cliWindow+`"}]}`)

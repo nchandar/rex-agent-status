@@ -8,8 +8,35 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/nchandar/rex-agent-status/internal/model"
 	"github.com/nchandar/rex-agent-status/internal/obs"
 )
+
+func TestLiveAllFlagAndScope(t *testing.T) {
+	err := runLive([]string{"--all", "--invalid"}, false, io.Discard, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "-invalid") {
+		t.Fatalf("runLive did not accept --all: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		all     bool
+		scope   model.Scope
+		session string
+		want    model.Scope
+	}{
+		{"default session", false, model.ScopeSession, "session:a", model.ScopeSession},
+		{"configured all", false, model.ScopeAll, "session:a", model.ScopeAll},
+		{"flag overrides session", true, model.ScopeSession, "session:a", model.ScopeAll},
+		{"no session", false, model.ScopeSession, "", model.ScopeAll},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := liveScope(tc.all, tc.scope, tc.session); got != tc.want {
+				t.Fatalf("liveScope = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
 
 // panicModel panics from Update, the path Bubble Tea recovers itself, so only
 // the Run return tells the app that it happened.

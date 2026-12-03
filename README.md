@@ -129,7 +129,13 @@ agent-status close
 agent-status toggle
 agent-status open --pane
 agent-status open --tab
+agent-status open --all
 ```
+
+Use `--all` with `agent-status`, `agent-status run`, `open`, or `toggle` to
+start a new view showing all sessions, overriding the configured scope. Press
+`a` to switch scopes afterwards. If `open` focuses an existing pane, its
+current scope is unchanged.
 
 ## Screenshots
 
