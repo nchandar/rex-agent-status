@@ -89,12 +89,13 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, `agent-status %s
 
 usage:
-  agent-status [run] [--dev] [--theme NAME] [--layout L] [--outline O] [--surface S]
+  agent-status [run] [--all] [--dev] [--theme NAME] [--layout L] [--outline O] [--surface S]
                                       live pane for this session
-  agent-status open [--pane|--tab] [--dev]
+  agent-status open [--pane|--tab] [--all] [--dev]
                                       open or focus the pane (default --pane)
   agent-status close                  close the pane when present
-  agent-status toggle [--pane|--tab]  close the pane, else open it
+  agent-status toggle [--pane|--tab] [--all]
+                                      close the pane, else open it
   agent-status demo [--theme NAME] [--layout L] [--outline O] [--surface S]
                                       render fixture data
   agent-status themes                 list built-in and user themes
@@ -106,5 +107,6 @@ usage:
 
 --dev turns on the D debug panel; production hides it. AGENT_STATUS_DEV=1 or
 true does the same, and the flag wins.
+--all starts a new pane showing all sessions, overriding the configured scope.
 `, version)
 }

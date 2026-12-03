@@ -35,6 +35,7 @@ func runLive(args []string, dev bool, _ io.Writer, stderr io.Writer) error {
 	layoutName := fs.String("layout", "", "auto, side, stack or board")
 	outlineName := fs.String("outline", "", "neutral or state")
 	surfaceName := fs.String("surface", "", "transparent or solid")
+	all := fs.Bool("all", false, "show all sessions")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -56,10 +57,6 @@ func runLive(args []string, dev bool, _ io.Writer, stderr io.Writer) error {
 	ctx := context.Background()
 	session := app.CurrentSession(ctx, runner, os.Getenv)
 	label := app.SessionLabel(ctx, runner, session)
-	scope := cfg.Scope
-	if session == "" {
-		scope = model.ScopeAll
-	}
 
 	m := app.New(app.Config{
 		Source:       rex.New(runner, rex.Config{}),
@@ -68,7 +65,7 @@ func runLive(args []string, dev bool, _ io.Writer, stderr io.Writer) error {
 		LookupName:   harness.LookupName,
 		Session:      session,
 		SessionLabel: label,
-		Scope:        scope,
+		Scope:        liveScope(*all, cfg.Scope, session),
 		Palette:      palette,
 		Layout:       layout,
 		Outline:      outline,
@@ -81,6 +78,13 @@ func runLive(args []string, dev bool, _ io.Writer, stderr io.Writer) error {
 	}
 	m.Stop()
 	return nil
+}
+
+func liveScope(all bool, configured model.Scope, session string) model.Scope {
+	if all || session == "" {
+		return model.ScopeAll
+	}
+	return configured
 }
 
 // errPanicHint is the one line a user needs after a panic, and the same line
